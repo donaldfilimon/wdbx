@@ -79,6 +79,8 @@ pub struct EvidenceBreakdown {
     pub contradicted: bool,
     pub quarantined: bool,
     pub superseded: bool,
+    #[serde(default)]
+    pub revoked: bool,
     /// R8 invariant: cryptographic validity establishes origin/integrity only, never semantic truth.
     pub integrity_is_not_truth: bool,
     #[serde(default = "default_authority_weight")]
@@ -101,6 +103,7 @@ pub enum ExclusionKind {
     RevokedOrUnknownKey,
     Quarantined,
     Superseded,
+    Revoked,
     Tombstoned,
 }
 
@@ -154,6 +157,26 @@ pub fn retrieve(
     keys: &KeyRegistry,
     query: &RetrievalQuery,
 ) -> Result<RetrievalResult> {
+    if !query.query_vec.iter().all(|x| x.is_finite()) {
+        return Err(WdbxError::InvalidArgument(
+            "query_vec must contain only finite values".into(),
+        ));
+    }
+    let w = &query.weights;
+    if !w.lambda_sim.is_finite()
+        || !w.lambda_regime.is_finite()
+        || !w.lambda_utility.is_finite()
+        || !w.lambda_provenance.is_finite()
+        || !w.lambda_reuse_risk.is_finite()
+        || !w.lambda_staleness.is_finite()
+        || !w.lambda_version_delta.is_finite()
+        || !w.lambda_constraint_delta.is_finite()
+        || !w.staleness_half_life_ms.is_finite()
+    {
+        return Err(WdbxError::InvalidArgument(
+            "retrieval weights must be finite".into(),
+        ));
+    }
     if query.k == 0 {
         return Ok(RetrievalResult {
             hits: Vec::new(),
@@ -178,14 +201,22 @@ pub fn retrieve(
         cand_k,
     )?;
 
-    // Gather incoming graph annotations (Contradicts, Quarantines, Supersedes, Revokes, Validates) across the collection.
+    // Gather incoming graph annotations (Contradicts, Quarantines, Supersedes, Revokes, Validates)
+    // across all edge-bearing blocks in the snapshot (including cross-collection governance/audit
+    // blocks), ignoring tombstoned or cryptographically unverified blocks.
     let mut contradicted_ids: HashSet<BlockId> = HashSet::new();
     let mut quarantined_ids: HashSet<BlockId> = HashSet::new();
     let mut superseded_ids: HashSet<BlockId> = HashSet::new();
     let mut revoked_ids: HashSet<BlockId> = HashSet::new();
     let mut validation_counts: HashMap<BlockId, i32> = HashMap::new();
 
-    for blk in snap.list_collection(&query.collection) {
+    for blk in snap.iter_edge_sources() {
+        if blk.retention == RetentionClass::Tombstone {
+            continue;
+        }
+        if verify_block_cryptographically(blk, keys).is_err() {
+            continue;
+        }
         for edge in &blk.provenance.edges {
             match edge.kind {
                 ProvEdgeKind::Contradicts => {
@@ -241,6 +272,7 @@ pub fn retrieve(
         let is_quarantined = quarantined_ids.contains(&blk.block_id);
         let is_superseded = superseded_ids.contains(&blk.block_id);
         let is_contradicted = contradicted_ids.contains(&blk.block_id);
+        let is_revoked = revoked_ids.contains(&blk.block_id);
 
         if !query.sim_only_baseline && is_quarantined && !query.include_quarantined {
             excluded.push(ExclusionReason {
@@ -262,6 +294,16 @@ pub fn retrieve(
             continue;
         }
 
+        if !query.sim_only_baseline && is_revoked {
+            excluded.push(ExclusionReason {
+                block_id: blk.block_id,
+                seq: blk.seq,
+                kind: ExclusionKind::Revoked,
+                detail: "block revoked by provenance edge".into(),
+            });
+            continue;
+        }
+
         let breakdown = if query.sim_only_baseline {
             EvidenceBreakdown {
                 total_score: hit.score,
@@ -279,6 +321,7 @@ pub fn retrieve(
                 contradicted: is_contradicted,
                 quarantined: is_quarantined,
                 superseded: is_superseded,
+                revoked: is_revoked,
                 integrity_is_not_truth: true,
                 authority_weight: 1.0,
                 backtrace_hops: 0,
@@ -301,7 +344,7 @@ pub fn retrieve(
                 is_contradicted,
                 is_quarantined,
                 is_superseded,
-                revoked_ids.contains(&blk.block_id),
+                is_revoked,
                 *validation_counts.get(&blk.block_id).unwrap_or(&0),
                 &ctx,
             )
@@ -432,15 +475,17 @@ fn backtrace_causal_authority(
         let mut anc_superseded = ctx.superseded_ids.contains(&anc.block_id);
         let mut anc_validations = *ctx.validation_counts.get(&anc.block_id).unwrap_or(&0);
 
-        for edge in &anc.provenance.edges {
-            if edge.target == anc.block_id {
-                match edge.kind {
-                    ProvEdgeKind::Contradicts => anc_contradicted = true,
-                    ProvEdgeKind::Quarantines => anc_quarantined = true,
-                    ProvEdgeKind::Revokes => anc_revoked = true,
-                    ProvEdgeKind::Supersedes => anc_superseded = true,
-                    ProvEdgeKind::Validates => anc_validations += 1,
-                    _ => {}
+        if crypto_ok && !tombstoned {
+            for edge in &anc.provenance.edges {
+                if edge.target == anc.block_id {
+                    match edge.kind {
+                        ProvEdgeKind::Contradicts => anc_contradicted = true,
+                        ProvEdgeKind::Quarantines => anc_quarantined = true,
+                        ProvEdgeKind::Revokes => anc_revoked = true,
+                        ProvEdgeKind::Supersedes => anc_superseded = true,
+                        ProvEdgeKind::Validates => anc_validations += 1,
+                        _ => {}
+                    }
                 }
             }
         }
@@ -645,6 +690,7 @@ fn score_block(
         contradicted,
         quarantined,
         superseded,
+        revoked,
         integrity_is_not_truth: true,
         authority_weight,
         backtrace_hops,
@@ -928,5 +974,214 @@ mod tests {
         assert_eq!(res.hits.len(), 1);
         assert_eq!(res.hits[0].breakdown.backtrace_hops, 0);
         assert!((res.hits[0].breakdown.authority_weight - 1.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn rogue_key_and_tombstone_edges_are_ignored() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(
+            dir.path(),
+            DbOptions {
+                num_shards: 2,
+                fsync_policy: FsyncPolicy::Never,
+                checkpoint_interval: 0,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        let mut clean = BlockDraft::simple("mem", "clean target", 6000);
+        clean.state_summary.reservoir_embedding = Some(vec![1.0, 0.0, 0.0, 0.0]);
+        clean.state_summary.embedder_id = Some("e".into());
+        let clean_blk = db.put_block(clean).unwrap();
+
+        // Rogue unregistered signer attempts to quarantine clean_blk and validate a bad ancestor.
+        let rogue = NodeSigner::generate();
+        let mut rogue_block = BlockDraft::simple("mem", "rogue judge", 6001);
+        rogue_block.edges = vec![
+            ProvEdge {
+                kind: ProvEdgeKind::Quarantines,
+                target: clean_blk.block_id,
+                note: "dos quarantine".into(),
+                created_at_ms: 6001,
+            },
+            ProvEdge {
+                kind: ProvEdgeKind::Revokes,
+                target: clean_blk.block_id,
+                note: "dos revoke".into(),
+                created_at_ms: 6001,
+            },
+        ];
+        db.put_block_signed_with(rogue_block, &rogue).unwrap();
+
+        // Tombstoned block's edges must also be ignored.
+        let mut tomb_judge = BlockDraft::simple("mem", "tombstone judge", 6002);
+        tomb_judge.retention = RetentionClass::Tombstone;
+        tomb_judge.edges = vec![ProvEdge {
+            kind: ProvEdgeKind::Quarantines,
+            target: clean_blk.block_id,
+            note: "tombstone quarantine".into(),
+            created_at_ms: 6002,
+        }];
+        db.put_block(tomb_judge).unwrap();
+
+        let res = db.retrieve(&test_query(6003, false)).unwrap();
+        assert_eq!(res.hits.len(), 1);
+        assert_eq!(res.hits[0].block.block_id, clean_blk.block_id);
+        assert!(!res.hits[0].breakdown.quarantined);
+        assert!(!res.hits[0].breakdown.revoked);
+    }
+
+    #[test]
+    fn cross_collection_edges_affect_candidates_and_ancestors() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(
+            dir.path(),
+            DbOptions {
+                num_shards: 4,
+                fsync_policy: FsyncPolicy::Never,
+                checkpoint_interval: 0,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        let foreign_anc = db
+            .put_block(BlockDraft::simple("other_col", "foreign ancestor", 7000))
+            .unwrap();
+        let mut leaf = BlockDraft::simple("mem", "leaf over foreign ancestor", 7001);
+        leaf.parent_hashes = vec![foreign_anc.block_id];
+        leaf.state_summary.reservoir_embedding = Some(vec![0.99, 0.14, 0.0, 0.0]);
+        leaf.state_summary.embedder_id = Some("e".into());
+        let leaf_blk = db.put_block(leaf).unwrap();
+
+        let mut cand = BlockDraft::simple("mem", "candidate revoked cross-col", 7002);
+        cand.state_summary.reservoir_embedding = Some(vec![1.0, 0.0, 0.0, 0.0]);
+        cand.state_summary.embedder_id = Some("e".into());
+        let cand_blk = db.put_block(cand).unwrap();
+
+        // Governance block in "abi.audit" revokes cand_blk and quarantines foreign_anc.
+        let mut audit = BlockDraft::simple("abi.audit", "cross-col audit", 7003);
+        audit.edges = vec![
+            ProvEdge {
+                kind: ProvEdgeKind::Quarantines,
+                target: foreign_anc.block_id,
+                note: "quarantine foreign ancestor".into(),
+                created_at_ms: 7003,
+            },
+            ProvEdge {
+                kind: ProvEdgeKind::Revokes,
+                target: cand_blk.block_id,
+                note: "revoke candidate".into(),
+                created_at_ms: 7003,
+            },
+        ];
+        db.put_block(audit).unwrap();
+
+        let res = db.retrieve(&test_query(7004, false)).unwrap();
+        assert_eq!(res.hits.len(), 1);
+        assert_eq!(res.hits[0].block.block_id, leaf_blk.block_id);
+        assert!(res.hits[0].breakdown.authority_weight < 1.0);
+        assert!(
+            res.hits[0]
+                .breakdown
+                .reasons
+                .iter()
+                .any(|r| r.contains("ancestor quarantined at hop 1"))
+        );
+        assert!(
+            res.excluded
+                .iter()
+                .any(|e| e.block_id == cand_blk.block_id && e.kind == ExclusionKind::Revoked)
+        );
+    }
+
+    #[test]
+    fn direct_revokes_excludes_in_evidence_mode_and_flags_in_sim_only_baseline() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(
+            dir.path(),
+            DbOptions {
+                num_shards: 2,
+                fsync_policy: FsyncPolicy::Never,
+                checkpoint_interval: 0,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        let mut rev = BlockDraft::simple("mem", "revoked block", 8000);
+        rev.state_summary.reservoir_embedding = Some(vec![1.0, 0.0, 0.0, 0.0]);
+        rev.state_summary.embedder_id = Some("e".into());
+        let rev_blk = db.put_block(rev).unwrap();
+
+        let mut ok = BlockDraft::simple("mem", "valid block", 8001);
+        ok.state_summary.reservoir_embedding = Some(vec![0.9, 0.43, 0.0, 0.0]);
+        ok.state_summary.embedder_id = Some("e".into());
+        let ok_blk = db.put_block(ok).unwrap();
+
+        let mut revoker = BlockDraft::simple("abi.audit", "revoke edge", 8002);
+        revoker.edges = vec![ProvEdge {
+            kind: ProvEdgeKind::Revokes,
+            target: rev_blk.block_id,
+            note: "revoked".into(),
+            created_at_ms: 8002,
+        }];
+        db.put_block(revoker).unwrap();
+
+        let ev_res = db.retrieve(&test_query(8003, false)).unwrap();
+        assert_eq!(ev_res.hits.len(), 1);
+        assert_eq!(ev_res.hits[0].block.block_id, ok_blk.block_id);
+        assert!(!ev_res.hits[0].breakdown.revoked);
+        assert!(
+            ev_res
+                .excluded
+                .iter()
+                .any(|e| e.block_id == rev_blk.block_id && e.kind == ExclusionKind::Revoked)
+        );
+
+        let sim_res = db.retrieve(&test_query(8003, true)).unwrap();
+        let rev_hit = sim_res
+            .hits
+            .iter()
+            .find(|h| h.block.block_id == rev_blk.block_id)
+            .unwrap();
+        assert!(rev_hit.breakdown.revoked);
+    }
+
+    #[test]
+    fn non_finite_query_vec_and_weights_are_rejected() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(
+            dir.path(),
+            DbOptions {
+                num_shards: 2,
+                fsync_policy: FsyncPolicy::Never,
+                checkpoint_interval: 0,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+
+        let mut q_nan = test_query(9000, false);
+        q_nan.query_vec = vec![f32::NAN, 0.0, 0.0, 0.0];
+        assert!(matches!(
+            db.retrieve(&q_nan),
+            Err(WdbxError::InvalidArgument(_))
+        ));
+
+        let mut q_inf = test_query(9000, false);
+        q_inf.query_vec = vec![f32::INFINITY, 0.0, 0.0, 0.0];
+        assert!(matches!(
+            db.retrieve(&q_inf),
+            Err(WdbxError::InvalidArgument(_))
+        ));
+
+        let mut q_weight_nan = test_query(9000, false);
+        q_weight_nan.weights.lambda_sim = f32::NAN;
+        assert!(matches!(
+            db.retrieve(&q_weight_nan),
+            Err(WdbxError::InvalidArgument(_))
+        ));
     }
 }

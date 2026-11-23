@@ -20,7 +20,24 @@ pub fn to_canonical_value<T: Serialize>(v: &T) -> Result<Value> {
 }
 
 pub fn from_canonical_bytes<T: for<'de> Deserialize<'de>>(bytes: &[u8]) -> Result<T> {
+    validate_canonical_cbor(bytes)?;
     ciborium::from_reader(bytes).map_err(|e| WdbxError::Cbor(e.to_string()))
+}
+
+pub fn validate_canonical_cbor(bytes: &[u8]) -> Result<Value> {
+    let mut cursor = std::io::Cursor::new(bytes);
+    let val: Value =
+        ciborium::from_reader(&mut cursor).map_err(|e| WdbxError::Cbor(e.to_string()))?;
+    if cursor.position() as usize != bytes.len() {
+        return Err(WdbxError::Cbor("trailing bytes after CBOR value".into()));
+    }
+    let canonical = encode_value(&val)?;
+    if canonical != bytes {
+        return Err(WdbxError::Cbor(
+            "input bytes are not in cbor-profile-v1 canonical form".into(),
+        ));
+    }
+    Ok(val)
 }
 
 pub fn to_canonical_bytes<T: Serialize>(v: &T) -> Result<Vec<u8>> {
@@ -202,5 +219,48 @@ mod tests {
         let (c2, d2) = commitment_digest(&"hdr", &"pay", &[p2, p1]).unwrap();
         assert_eq!(c1, c2);
         assert_eq!(d1, d2);
+    }
+
+    #[test]
+    fn from_canonical_bytes_rejects_non_canonical_and_malformed_inputs() {
+        use std::collections::BTreeMap;
+
+        // Duplicate map keys: {"x": 1, "x": 2}
+        let dup_map = hex::decode("a2617801617802").unwrap();
+        assert!(from_canonical_bytes::<BTreeMap<String, i32>>(&dup_map).is_err());
+        assert!(from_canonical_bytes::<Value>(&dup_map).is_err());
+
+        // Unsorted map keys: {"b": 1, "a": 2}
+        let unsorted_map = hex::decode("a2616201616102").unwrap();
+        assert!(from_canonical_bytes::<BTreeMap<String, i32>>(&unsorted_map).is_err());
+
+        // NaN and Infinity floats
+        let nan_bytes = hex::decode("fb7ff8000000000000").unwrap();
+        let inf_bytes = hex::decode("fb7ff0000000000000").unwrap();
+        assert!(from_canonical_bytes::<f64>(&nan_bytes).is_err());
+        assert!(from_canonical_bytes::<f64>(&inf_bytes).is_err());
+
+        // Negative zero float (-0.0)
+        let neg_zero_bytes = hex::decode("fb8000000000000000").unwrap();
+        assert!(from_canonical_bytes::<f64>(&neg_zero_bytes).is_err());
+
+        // Non-canonical integer encoding (1 encoded as 18 01 instead of 01)
+        let non_canon_int = hex::decode("1801").unwrap();
+        assert!(from_canonical_bytes::<u64>(&non_canon_int).is_err());
+
+        // Trailing bytes after valid CBOR item
+        let trailing = hex::decode("01ff").unwrap();
+        assert!(from_canonical_bytes::<u64>(&trailing).is_err());
+
+        // Valid canonical integer & map still succeed
+        assert_eq!(from_canonical_bytes::<u64>(&[0x01]).unwrap(), 1);
+        let mut expected = BTreeMap::new();
+        expected.insert("a".to_string(), 2);
+        expected.insert("b".to_string(), 1);
+        let canon_map = to_canonical_bytes(&expected).unwrap();
+        assert_eq!(
+            from_canonical_bytes::<BTreeMap<String, i32>>(&canon_map).unwrap(),
+            expected
+        );
     }
 }

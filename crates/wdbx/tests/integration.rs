@@ -9,8 +9,9 @@ use wdbx::wal::list_segments;
 use wdbx::{
     AuthorityLevel, BlockDraft, ComplexityClass, Db, DbOptions, FsyncPolicy, Metric, NodeSigner,
     PatternInsert, PatternQuery, PatternSample, PatternScope, PatternTableConfig, ProvEdge,
-    ProvEdgeKind, RetentionClass, RetrievalQuery, RetrievalWeights, SensitivityLevel,
-    WriteGateSignals, run_poison_benchmark,
+    ProvEdgeKind, RetentionClass, RetrievalQuery, RetrievalWeights, SensitivityLevel, WalKind,
+    WalPayload, WalRecord, WdbxError, WriteGateSignals, current_unix_ms, from_canonical_bytes,
+    run_poison_benchmark, to_canonical_bytes,
 };
 
 #[test]
@@ -766,4 +767,330 @@ fn copy_dir_all(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result
         }
     }
     Ok(())
+}
+
+#[test]
+fn verify_catches_compromised_or_revoked_revert_global_and_forged_or_compromised_revert_collection()
+{
+    // 1. Compromised key signing RevertGlobal must fail Db::verify()
+    {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(dir.path(), DbOptions::default()).unwrap();
+        db.put_block(BlockDraft::simple("mem", "b1", 100)).unwrap();
+        db.put_block(BlockDraft::simple("mem", "b2", 101)).unwrap();
+
+        let rotated = db.rotate_key(120, Some("routine rotation".into())).unwrap();
+        let rev_seq = db.rewind_to(1, "revert under rotated key").unwrap();
+        assert_eq!(db.stats().total_blocks, 1);
+
+        // Before revoking as compromised, verify passes
+        assert!(db.verify(None).unwrap().ok);
+
+        // Now mark the key that signed RevertGlobal as compromised
+        db.revoke_key(&rotated.key_id, 150, true, "key compromised".into())
+            .unwrap();
+        drop(db);
+
+        let reopened = Db::open(dir.path(), DbOptions::default()).unwrap();
+        let rep = reopened.verify(None).unwrap();
+        assert!(!rep.ok);
+        assert!(
+            rep.issues
+                .iter()
+                .any(|i| i.seq == rev_seq && i.detail.contains("RevertGlobal")),
+            "expected RevertGlobal verify issue at seq {rev_seq}, got {:?}",
+            rep.issues
+        );
+    }
+
+    // 2. Revoked (non-compromised) key signing RevertGlobal after revocation time must fail Db::verify()
+    {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(dir.path(), DbOptions::default()).unwrap();
+        let key1 = db.stats().active_key_id;
+        db.put_block(BlockDraft::simple("mem", "b1", 100)).unwrap();
+        let rev_seq = db.rewind_to(0, "revert with key1").unwrap();
+        let now = current_unix_ms();
+        // Revoke key1 at timestamp <= the RevertGlobal timestamp (now - 10s)
+        db.revoke_key(&key1, now - 10_000, false, "revoked prior".into())
+            .unwrap();
+        let rep = db.verify(None).unwrap();
+        assert!(!rep.ok);
+        assert!(
+            rep.issues
+                .iter()
+                .any(|i| i.seq == rev_seq && i.detail.contains("RevertGlobal"))
+        );
+    }
+
+    // 3. Compromised key signing RevertCollection must fail Db::verify()
+    {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(dir.path(), DbOptions::default()).unwrap();
+        db.put_block(BlockDraft::simple("mem", "b1", 100)).unwrap();
+        db.put_block(BlockDraft::simple("mem", "b2", 101)).unwrap();
+
+        let rotated = db.rotate_key(120, Some("rotate".into())).unwrap();
+        let col_rev_seq = db
+            .rewind_collection("mem", 1, "revert collection under rotated key")
+            .unwrap();
+        assert!(db.verify(None).unwrap().ok);
+
+        db.revoke_key(&rotated.key_id, 150, true, "key compromised".into())
+            .unwrap();
+        let rep = db.verify(None).unwrap();
+        assert!(!rep.ok);
+        assert!(
+            rep.issues
+                .iter()
+                .any(|i| i.seq == col_rev_seq && i.detail.contains("RevertCollection")),
+            "expected RevertCollection verify issue at seq {col_rev_seq}, got {:?}",
+            rep.issues
+        );
+    }
+
+    // 4. Forged [0u8; 64] signature on RevertCollection in WAL (with valid CRC32 + SHA-256 chain)
+    //    must be detected by Db::verify()
+    {
+        let dir = tempfile::tempdir().unwrap();
+        let col_rev_seq;
+        {
+            let db = Db::open(dir.path(), DbOptions::default()).unwrap();
+            db.put_block(BlockDraft::simple("mem", "b1", 100)).unwrap();
+            db.put_block(BlockDraft::simple("mem", "b2", 101)).unwrap();
+            col_rev_seq = db.rewind_collection("mem", 1, "legit rewind").unwrap();
+            db.flush().unwrap();
+        }
+
+        // Rewrite WAL segment replacing RevertCollection signature with [0u8; 64] and updating chain
+        let seg_path = list_segments(&dir.path().join("wal")).unwrap()[0].1.clone();
+        let orig = fs::read(&seg_path).unwrap();
+        let mut rebuilt = Vec::new();
+        let mut cursor = 0usize;
+        let mut prev_hash = [0u8; 32];
+        while cursor < orig.len() {
+            let len = u32::from_le_bytes(orig[cursor..cursor + 4].try_into().unwrap()) as usize;
+            let seq = u64::from_le_bytes(orig[cursor + 8..cursor + 16].try_into().unwrap());
+            let ts_ms = i64::from_le_bytes(orig[cursor + 16..cursor + 24].try_into().unwrap());
+            let kind_u8 = orig[cursor + 24];
+            let kind = WalKind::from_u8(kind_u8).unwrap();
+            let mut payload_bytes = orig[cursor + 89..cursor + 89 + len].to_vec();
+            if seq == col_rev_seq {
+                let mut payload: WalPayload = from_canonical_bytes(&payload_bytes).unwrap();
+                if let WalPayload::RevertCollection {
+                    ref mut signature, ..
+                } = payload
+                {
+                    *signature = vec![0u8; 64];
+                }
+                payload_bytes = to_canonical_bytes(&payload).unwrap();
+            }
+            let hash = WalRecord::compute_hash(&prev_hash, seq, kind, &payload_bytes);
+            let mut rec_buf = Vec::with_capacity(89 + payload_bytes.len());
+            rec_buf.extend_from_slice(&(payload_bytes.len() as u32).to_le_bytes());
+            rec_buf.extend_from_slice(&[0u8; 4]);
+            rec_buf.extend_from_slice(&seq.to_le_bytes());
+            rec_buf.extend_from_slice(&ts_ms.to_le_bytes());
+            rec_buf.push(kind_u8);
+            rec_buf.extend_from_slice(&prev_hash);
+            rec_buf.extend_from_slice(&hash);
+            rec_buf.extend_from_slice(&payload_bytes);
+            let mut hasher = crc32fast::Hasher::new();
+            hasher.update(&rec_buf[8..]);
+            let crc = hasher.finalize();
+            rec_buf[4..8].copy_from_slice(&crc.to_le_bytes());
+            rebuilt.extend_from_slice(&rec_buf);
+            prev_hash = hash;
+            cursor += 89 + len;
+        }
+        fs::write(&seg_path, &rebuilt).unwrap();
+
+        let reopened = Db::open(dir.path(), DbOptions::default()).unwrap();
+        let rep = reopened.verify(None).unwrap();
+        assert!(!rep.ok);
+        assert!(
+            rep.issues
+                .iter()
+                .any(|i| i.seq == col_rev_seq && i.detail.contains("RevertCollection")),
+            "expected forged RevertCollection issue, got {:?}",
+            rep.issues
+        );
+    }
+}
+
+#[test]
+fn verify_tracks_pattern_table_classes_sequentially_across_rewind_to() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(
+        dir.path(),
+        DbOptions {
+            num_shards: 2,
+            fsync_policy: FsyncPolicy::Never,
+            checkpoint_interval: 0,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+
+    let scope = PatternScope {
+        purpose: "seq_test".into(),
+        retention: RetentionClass::Standard,
+        sensitivity: SensitivityLevel::Internal,
+        authority: AuthorityLevel::Agent,
+    };
+
+    // seq 1: create "tbl" as Low
+    db.create_pattern_table(PatternTableConfig::new(
+        "tbl",
+        ComplexityClass::Low,
+        scope.clone(),
+    ))
+    .unwrap();
+    // seq 2: insert pattern under Low
+    db.insert_pattern(
+        "tbl",
+        PatternInsert {
+            sample: PatternSample::text("pre-rewind sample"),
+            source: "test".into(),
+            created_at_ms: 100,
+            linked_block_id: None,
+        },
+    )
+    .unwrap();
+
+    // seq 3: rewind globally to 0 (before "tbl" existed)
+    db.rewind_to(0, "reset tables").unwrap();
+
+    // seq 4: recreate "tbl" as High
+    db.create_pattern_table(PatternTableConfig::new("tbl", ComplexityClass::High, scope))
+        .unwrap();
+    // seq 5: insert pattern under High
+    db.insert_pattern(
+        "tbl",
+        PatternInsert {
+            sample: PatternSample::text("post-rewind sample"),
+            source: "test".into(),
+            created_at_ms: 200,
+            linked_block_id: None,
+        },
+    )
+    .unwrap();
+
+    // Full verify must have 0 false-positive pattern_id mismatches
+    let full = db.verify(None).unwrap();
+    assert!(full.ok, "unexpected verify issues: {:?}", full.issues);
+
+    // Ranged verify starting at seq 5 (after rewind + recreate) must also seed "tbl" = High cleanly
+    let ranged = db.verify(Some((5, 5))).unwrap();
+    assert!(
+        ranged.ok,
+        "unexpected ranged verify issues: {:?}",
+        ranged.issues
+    );
+
+    // Ranged verify covering pre-rewind insert (seq 2..=2) must seed "tbl" = Low cleanly
+    let pre_ranged = db.verify(Some((2, 2))).unwrap();
+    assert!(
+        pre_ranged.ok,
+        "unexpected pre-rewind ranged verify issues: {:?}",
+        pre_ranged.issues
+    );
+}
+
+#[test]
+fn failed_put_block_and_batch_validation_leave_wal_and_snapshot_atomic() {
+    let dir = tempfile::tempdir().unwrap();
+    let opts = DbOptions {
+        num_shards: 4,
+        fsync_policy: FsyncPolicy::Never,
+        checkpoint_interval: 0,
+        ..Default::default()
+    };
+
+    {
+        let db = Db::open(dir.path(), opts.clone()).unwrap();
+        let mut init = BlockDraft::simple("vec_col", "initial 4d", 100);
+        init.state_summary.reservoir_embedding = Some(vec![1.0, 0.0, 0.0, 0.0]);
+        init.state_summary.embedder_id = Some("e".into());
+        db.put_block(init).unwrap();
+
+        let snap_before = db.snapshot();
+        assert_eq!(snap_before.seq, 1);
+        assert_eq!(snap_before.total_blocks(), 1);
+        assert_eq!(snap_before.total_vectors(), 1);
+
+        // Single put_block with DimensionMismatch
+        let mut bad_dim = BlockDraft::simple("vec_col", "wrong dim", 101);
+        bad_dim.state_summary.reservoir_embedding = Some(vec![1.0, 0.0]);
+        bad_dim.state_summary.embedder_id = Some("e".into());
+        assert!(matches!(
+            db.put_block(bad_dim),
+            Err(WdbxError::DimensionMismatch {
+                expected: 4,
+                actual: 2
+            })
+        ));
+        assert_eq!(db.stats().head_seq, 1);
+        assert_eq!(db.stats().total_blocks, 1);
+
+        // Single put_block with empty vector
+        let mut empty_vec = BlockDraft::simple("vec_col", "empty vec", 102);
+        empty_vec.state_summary.reservoir_embedding = Some(Vec::new());
+        empty_vec.state_summary.embedder_id = Some("e".into());
+        assert!(matches!(
+            db.put_block(empty_vec),
+            Err(WdbxError::InvalidArgument(_))
+        ));
+        assert_eq!(db.stats().head_seq, 1);
+
+        // Batch with 1 valid + 1 DimensionMismatch
+        let mut ok_d = BlockDraft::simple("vec_col", "ok in batch", 103);
+        ok_d.state_summary.reservoir_embedding = Some(vec![0.0, 1.0, 0.0, 0.0]);
+        ok_d.state_summary.embedder_id = Some("e".into());
+        let mut bad_d = BlockDraft::simple("vec_col", "bad in batch", 104);
+        bad_d.state_summary.reservoir_embedding = Some(vec![0.0, 1.0, 0.0]);
+        bad_d.state_summary.embedder_id = Some("e".into());
+        assert!(matches!(
+            db.put_blocks_batch(vec![ok_d, bad_d]),
+            Err(WdbxError::DimensionMismatch {
+                expected: 4,
+                actual: 3
+            })
+        ));
+        assert_eq!(db.stats().head_seq, 1);
+        assert_eq!(db.stats().total_blocks, 1);
+
+        // Batch with intra-batch mismatch on a brand-new collection
+        let mut new_a = BlockDraft::simple("new_col", "3d", 105);
+        new_a.state_summary.reservoir_embedding = Some(vec![1.0, 2.0, 3.0]);
+        new_a.state_summary.embedder_id = Some("e".into());
+        let mut new_b = BlockDraft::simple("new_col", "5d", 106);
+        new_b.state_summary.reservoir_embedding = Some(vec![1.0, 2.0, 3.0, 4.0, 5.0]);
+        new_b.state_summary.embedder_id = Some("e".into());
+        assert!(matches!(
+            db.put_blocks_batch(vec![new_a, new_b]),
+            Err(WdbxError::DimensionMismatch {
+                expected: 3,
+                actual: 5
+            })
+        ));
+        assert_eq!(db.stats().head_seq, 1);
+        assert_eq!(db.stats().total_blocks, 1);
+
+        // Valid write afterwards must succeed cleanly with contiguous seq = 2
+        let mut follow = BlockDraft::simple("vec_col", "valid follow-up", 107);
+        follow.state_summary.reservoir_embedding = Some(vec![0.0, 1.0, 0.0, 0.0]);
+        follow.state_summary.embedder_id = Some("e".into());
+        let blk2 = db.put_block(follow).unwrap();
+        assert_eq!(blk2.seq, 2);
+        db.flush().unwrap();
+    }
+
+    // Reopening from disk WAL & verifying must succeed cleanly
+    let reopened = Db::open(dir.path(), opts).unwrap();
+    assert_eq!(reopened.stats().head_seq, 2);
+    assert_eq!(reopened.stats().total_blocks, 2);
+    assert_eq!(reopened.stats().total_vectors, 2);
+    let rep = reopened.verify(None).unwrap();
+    assert!(rep.ok, "unexpected verify issues: {:?}", rep.issues);
 }

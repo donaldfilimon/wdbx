@@ -258,6 +258,7 @@ pub struct Snapshot {
     pub shards: Vec<Arc<Shard>>,
     pub block_index: PagedBlockIndex, // block_id -> shard_idx
     pub collection_blocks: BTreeMap<String, Arc<CollectionSet>>,
+    pub edge_sources: CollectionSet,
     pub pattern_tables: BTreeMap<String, Arc<PatternTable>>,
 }
 
@@ -271,6 +272,7 @@ impl Snapshot {
             shards,
             block_index: PagedBlockIndex::default(),
             collection_blocks: BTreeMap::new(),
+            edge_sources: CollectionSet::default(),
             pattern_tables: BTreeMap::new(),
         }
     }
@@ -300,6 +302,10 @@ impl Snapshot {
             return Vec::new();
         };
         ids.iter().filter_map(|id| self.get(id)).collect()
+    }
+
+    pub fn iter_edge_sources(&self) -> impl Iterator<Item = &WDBXBlock> {
+        self.edge_sources.iter().filter_map(|id| self.get(id))
     }
 
     pub fn collection_ids(&self, collection: &str) -> Vec<BlockId> {
@@ -374,6 +380,7 @@ impl Snapshot {
         let shard_idx = self.shard_for(&block.collection, &block.block_id);
         let id = block.block_id;
         let coll = block.collection.clone();
+        let has_edges = !block.provenance.edges.is_empty();
         let old_idx = self.block_index.get(&id).copied();
         if let Some(old) = old_idx
             && old != shard_idx
@@ -388,6 +395,11 @@ impl Snapshot {
                 .or_insert_with(|| Arc::new(CollectionSet::default()));
             Arc::make_mut(set).insert(id);
         }
+        if has_edges {
+            self.edge_sources.insert(id);
+        } else if old_idx.is_some() {
+            self.edge_sources.remove(&id);
+        }
         self.block_index.insert(id, shard_idx);
         Ok(())
     }
@@ -395,6 +407,7 @@ impl Snapshot {
     pub fn apply_delete(&mut self, block_id: &BlockId) -> Option<WDBXBlock> {
         let shard_idx = self.block_index.remove(block_id)?;
         let removed = Arc::make_mut(&mut self.shards[shard_idx]).remove_block(block_id)?;
+        self.edge_sources.remove(block_id);
         if let Some(set_arc) = self.collection_blocks.get_mut(&removed.collection) {
             let set = Arc::make_mut(set_arc);
             set.remove(block_id);
@@ -409,6 +422,10 @@ impl Snapshot {
         let Some(&shard_idx) = self.block_index.get(source_block) else {
             return false;
         };
-        Arc::make_mut(&mut self.shards[shard_idx]).add_edge(source_block, edge)
+        let added = Arc::make_mut(&mut self.shards[shard_idx]).add_edge(source_block, edge);
+        if added {
+            self.edge_sources.insert(*source_block);
+        }
+        added
     }
 }

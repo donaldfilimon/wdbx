@@ -6,13 +6,13 @@ use crate::cbor::{CANONICAL_PROFILE_ID, from_canonical_bytes, to_canonical_bytes
 use crate::checkpoint::{load_latest_checkpoint, save_checkpoint};
 use crate::crypto::{
     KeyCheckOutcome, KeyRecord, KeyRegistry, NodeSigner, SealedPayload, encrypt_with_new_key,
-    verify_digest_signature,
 };
 use crate::error::{Result, WdbxError};
 use crate::index::{IndexHit, Metric};
 use crate::pattern::{
-    PatternEntry, PatternExclusion, PatternInsert, PatternMatch, PatternQuery, PatternQueryResult,
-    PatternTableMeta, authorize_table, compute_exact_digest, compute_pattern_auth_id,
+    ComplexityClass, PatternEntry, PatternExclusion, PatternInsert, PatternMatch, PatternQuery,
+    PatternQueryResult, PatternTableMeta, authorize_table, compute_exact_digest,
+    compute_pattern_auth_id,
 };
 use crate::retrieval::{RetrievalQuery, RetrievalResult, retrieve as run_retrieve};
 use crate::schema::{
@@ -223,6 +223,7 @@ impl Db {
             return Ok(Vec::new());
         }
         let mut st = self.writer.lock().unwrap();
+        validate_draft_embeddings(&self.current.load(), drafts.iter())?;
         let signer = st.keys.active_signer().clone();
         let base_seq = st.wal.head_seq;
 
@@ -299,13 +300,13 @@ impl Db {
             wal_entries.push(item.wal_entry);
         }
 
-        let recs = st.wal.append_batch(wal_entries)?;
-        let last_rec = recs.last().expect("non-empty batch produces records");
-
         let mut next = (*self.current.load_full()).clone();
         for blk in &blocks {
             next.apply_put(blk.clone())?;
         }
+
+        let recs = st.wal.append_batch(wal_entries)?;
+        let last_rec = recs.last().expect("non-empty batch produces records");
         next.seq = last_rec.seq;
         next.wal_head_hash = last_rec.hash;
 
@@ -384,6 +385,7 @@ impl Db {
         mut draft: BlockDraft,
         signer: &NodeSigner,
     ) -> Result<WDBXBlock> {
+        validate_draft_embeddings(&self.current.load(), std::iter::once(&draft))?;
         let seq = st.wal.head_seq + 1;
         let mut sorted_parents = draft.parent_hashes.clone();
         sorted_parents.sort_unstable();
@@ -399,8 +401,9 @@ impl Db {
             draft.observation_refs.push(blob_ref);
             draft.text = "[ENCRYPTED]".into();
             let blk = build_signed_block(seq, draft, sorted_parents, signer)?;
+            let blk = self.commit_put_locked(st, blk)?;
             st.encrypted_keys.insert(blk.block_id, ekey);
-            return self.commit_put_locked(st, blk);
+            return Ok(blk);
         }
 
         let blk = build_signed_block(seq, draft, sorted_parents, signer)?;
@@ -410,12 +413,12 @@ impl Db {
     fn commit_put_locked(&self, st: &mut WriterState, blk: WDBXBlock) -> Result<WDBXBlock> {
         let payload = WalPayload::PutBlock(Box::new(blk.clone()));
         let bytes = to_canonical_bytes(&payload)?;
+        let mut next = (*self.current.load_full()).clone();
+        next.apply_put(blk.clone())?;
+
         let rec = st
             .wal
             .append(blk.created_at_utc_ms, WalKind::PutBlock, bytes)?;
-
-        let mut next = (*self.current.load_full()).clone();
-        next.apply_put(blk.clone())?;
         next.seq = rec.seq;
         next.wal_head_hash = rec.hash;
 
@@ -908,21 +911,161 @@ impl Db {
 
         let st = self.writer.lock().unwrap();
         let mut blocks_checked = 0usize;
-        let mut table_classes = BTreeMap::new();
+        let mut table_classes: BTreeMap<String, ComplexityClass> = BTreeMap::new();
+        let mut table_class_history: BTreeMap<u64, BTreeMap<String, ComplexityClass>> =
+            BTreeMap::new();
         for rec in &st.records {
-            if rec.kind == WalKind::CreatePatternTable
-                && let Ok(WalPayload::CreatePatternTable(meta)) =
-                    from_canonical_bytes::<WalPayload>(&rec.payload_bytes)
-            {
-                table_classes.insert(meta.config.name, meta.config.class);
-            }
-        }
-        for rec in &st.records {
-            if let Some((from, to)) = range
-                && (rec.seq < from || rec.seq > to)
+            if let Some((_, to)) = range
+                && rec.seq > to
             {
                 continue;
             }
+            let in_range = range.is_none_or(|(from, to)| rec.seq >= from && rec.seq <= to);
+
+            if rec.kind == WalKind::CreatePatternTable {
+                match from_canonical_bytes::<WalPayload>(&rec.payload_bytes) {
+                    Ok(WalPayload::CreatePatternTable(meta)) => {
+                        table_classes.insert(meta.config.name.clone(), meta.config.class);
+                        table_class_history.insert(rec.seq, table_classes.clone());
+                        if !in_range {
+                            continue;
+                        }
+                        match PatternTableMeta::commitment_digest(
+                            &meta.config,
+                            meta.seq,
+                            meta.created_at_ms,
+                        ) {
+                            Ok(digest) => {
+                                if let Ok(sig_arr) = <[u8; 64]>::try_from(meta.signature.as_slice())
+                                {
+                                    if let Err(e) = st.keys.verify_block_signature(
+                                        &meta.signer_key_id,
+                                        meta.created_at_ms,
+                                        &digest,
+                                        &sig_arr,
+                                    ) {
+                                        issues.push(VerifyIssue {
+                                            seq: rec.seq,
+                                            block_id: None,
+                                            detail: format!(
+                                                "CreatePatternTable signature invalid: {e}"
+                                            ),
+                                        });
+                                    }
+                                } else {
+                                    issues.push(VerifyIssue {
+                                        seq: rec.seq,
+                                        block_id: None,
+                                        detail: "CreatePatternTable malformed signature".into(),
+                                    });
+                                }
+                            }
+                            Err(e) => {
+                                issues.push(VerifyIssue {
+                                    seq: rec.seq,
+                                    block_id: None,
+                                    detail: format!("CreatePatternTable digest failed: {e}"),
+                                });
+                            }
+                        }
+                    }
+                    Ok(_) => {
+                        if in_range {
+                            issues.push(VerifyIssue {
+                                seq: rec.seq,
+                                block_id: None,
+                                detail: "unexpected payload variant for CreatePatternTable".into(),
+                            });
+                        }
+                    }
+                    Err(e) => {
+                        if in_range {
+                            issues.push(VerifyIssue {
+                                seq: rec.seq,
+                                block_id: None,
+                                detail: format!("failed to decode CreatePatternTable payload: {e}"),
+                            });
+                        }
+                    }
+                }
+                continue;
+            } else if rec.kind == WalKind::RevertGlobal {
+                match from_canonical_bytes::<WalPayload>(&rec.payload_bytes) {
+                    Ok(WalPayload::RevertGlobal {
+                        target_seq,
+                        reason,
+                        ts_ms,
+                        signer_key_id,
+                        signature,
+                    }) => {
+                        table_classes = table_class_history
+                            .range(..=target_seq)
+                            .next_back()
+                            .map(|(_, m)| m.clone())
+                            .unwrap_or_default();
+                        table_class_history.insert(rec.seq, table_classes.clone());
+                        if !in_range {
+                            continue;
+                        }
+                        match to_canonical_bytes(&("revert_global", target_seq, &reason, ts_ms)) {
+                            Ok(canon) => {
+                                let sig_digest: [u8; 32] = Sha256::digest(&canon).into();
+                                if let Ok(sig_arr) = <[u8; 64]>::try_from(signature.as_slice()) {
+                                    if let Err(e) = st.keys.verify_block_signature(
+                                        &signer_key_id,
+                                        ts_ms,
+                                        &sig_digest,
+                                        &sig_arr,
+                                    ) {
+                                        issues.push(VerifyIssue {
+                                            seq: rec.seq,
+                                            block_id: None,
+                                            detail: format!("RevertGlobal signature invalid: {e}"),
+                                        });
+                                    }
+                                } else {
+                                    issues.push(VerifyIssue {
+                                        seq: rec.seq,
+                                        block_id: None,
+                                        detail: "RevertGlobal malformed signature".into(),
+                                    });
+                                }
+                            }
+                            Err(e) => {
+                                issues.push(VerifyIssue {
+                                    seq: rec.seq,
+                                    block_id: None,
+                                    detail: format!("RevertGlobal commitment failed: {e}"),
+                                });
+                            }
+                        }
+                    }
+                    Ok(_) => {
+                        if in_range {
+                            issues.push(VerifyIssue {
+                                seq: rec.seq,
+                                block_id: None,
+                                detail: "unexpected payload variant for RevertGlobal".into(),
+                            });
+                        }
+                    }
+                    Err(e) => {
+                        if in_range {
+                            issues.push(VerifyIssue {
+                                seq: rec.seq,
+                                block_id: None,
+                                detail: format!("failed to decode RevertGlobal payload: {e}"),
+                            });
+                        }
+                    }
+                }
+                continue;
+            }
+
+            if !in_range {
+                continue;
+            }
+
             if rec.kind == WalKind::PutBlock {
                 match from_canonical_bytes::<WalPayload>(&rec.payload_bytes) {
                     Ok(WalPayload::PutBlock(blk)) => {
@@ -985,63 +1128,37 @@ impl Db {
                         });
                     }
                 }
-            } else if rec.kind == WalKind::RevertGlobal
-                && let Ok(WalPayload::RevertGlobal {
-                    target_seq,
-                    reason,
-                    ts_ms,
-                    signer_key_id,
-                    signature,
-                }) = from_canonical_bytes::<WalPayload>(&rec.payload_bytes)
-            {
-                let sig_digest: [u8; 32] = Sha256::digest(to_canonical_bytes(&(
-                    "revert_global",
-                    target_seq,
-                    &reason,
-                    ts_ms,
-                ))?)
-                .into();
-                if let (Some(krec), Ok(sig_arr)) = (
-                    st.keys.get(&signer_key_id),
-                    <[u8; 64]>::try_from(signature.as_slice()),
-                ) {
-                    if let Err(e) = verify_digest_signature(&krec.public_key, &sig_digest, &sig_arr)
-                    {
-                        issues.push(VerifyIssue {
-                            seq: rec.seq,
-                            block_id: None,
-                            detail: format!("invalid RevertGlobal signature: {e}"),
-                        });
-                    }
-                } else {
-                    issues.push(VerifyIssue {
-                        seq: rec.seq,
-                        block_id: None,
-                        detail: "RevertGlobal missing signer key or malformed signature".into(),
-                    });
-                }
-            } else if rec.kind == WalKind::CreatePatternTable {
+            } else if rec.kind == WalKind::RevertCollection {
                 match from_canonical_bytes::<WalPayload>(&rec.payload_bytes) {
-                    Ok(WalPayload::CreatePatternTable(meta)) => {
-                        match PatternTableMeta::commitment_digest(
-                            &meta.config,
-                            meta.seq,
-                            meta.created_at_ms,
-                        ) {
-                            Ok(digest) => {
-                                if let Ok(sig_arr) = <[u8; 64]>::try_from(meta.signature.as_slice())
-                                {
+                    Ok(WalPayload::RevertCollection {
+                        collection,
+                        target_seq,
+                        reason,
+                        ts_ms,
+                        signer_key_id,
+                        signature,
+                    }) => {
+                        match to_canonical_bytes(&(
+                            "revert_collection",
+                            &collection,
+                            target_seq,
+                            &reason,
+                            ts_ms,
+                        )) {
+                            Ok(canon) => {
+                                let sig_digest: [u8; 32] = Sha256::digest(&canon).into();
+                                if let Ok(sig_arr) = <[u8; 64]>::try_from(signature.as_slice()) {
                                     if let Err(e) = st.keys.verify_block_signature(
-                                        &meta.signer_key_id,
-                                        meta.created_at_ms,
-                                        &digest,
+                                        &signer_key_id,
+                                        ts_ms,
+                                        &sig_digest,
                                         &sig_arr,
                                     ) {
                                         issues.push(VerifyIssue {
                                             seq: rec.seq,
                                             block_id: None,
                                             detail: format!(
-                                                "CreatePatternTable signature invalid: {e}"
+                                                "RevertCollection signature invalid: {e}"
                                             ),
                                         });
                                     }
@@ -1049,7 +1166,7 @@ impl Db {
                                     issues.push(VerifyIssue {
                                         seq: rec.seq,
                                         block_id: None,
-                                        detail: "CreatePatternTable malformed signature".into(),
+                                        detail: "RevertCollection malformed signature".into(),
                                     });
                                 }
                             }
@@ -1057,17 +1174,23 @@ impl Db {
                                 issues.push(VerifyIssue {
                                     seq: rec.seq,
                                     block_id: None,
-                                    detail: format!("CreatePatternTable digest failed: {e}"),
+                                    detail: format!("RevertCollection commitment failed: {e}"),
                                 });
                             }
                         }
                     }
-                    Ok(_) => {}
+                    Ok(_) => {
+                        issues.push(VerifyIssue {
+                            seq: rec.seq,
+                            block_id: None,
+                            detail: "unexpected payload variant for RevertCollection".into(),
+                        });
+                    }
                     Err(e) => {
                         issues.push(VerifyIssue {
                             seq: rec.seq,
                             block_id: None,
-                            detail: format!("failed to decode CreatePatternTable payload: {e}"),
+                            detail: format!("failed to decode RevertCollection payload: {e}"),
                         });
                     }
                 }
@@ -1253,6 +1376,51 @@ impl Db {
         }
         Ok(())
     }
+}
+
+fn validate_draft_embeddings<'a, I>(snap: &Snapshot, drafts: I) -> Result<()>
+where
+    I: IntoIterator<Item = &'a BlockDraft>,
+{
+    let mut batch_dims: BTreeMap<(&'a str, &'a str), usize> = BTreeMap::new();
+    for draft in drafts {
+        if let Some(vec) = &draft.state_summary.reservoir_embedding {
+            if vec.is_empty() {
+                return Err(WdbxError::InvalidArgument("empty vector".into()));
+            }
+            if !vec.iter().all(|x| x.is_finite()) {
+                return Err(WdbxError::InvalidArgument(
+                    "reservoir_embedding must contain only finite values".into(),
+                ));
+            }
+            let embedder = draft
+                .state_summary
+                .embedder_id
+                .as_deref()
+                .unwrap_or("default");
+            let key = (draft.collection.as_str(), embedder);
+            let expected = if let Some(&d) = batch_dims.get(&key) {
+                d
+            } else if let Some(d) = snap
+                .shards
+                .iter()
+                .find_map(|s| s.index.get_slab(key.0, key.1).map(|slab| slab.dim))
+            {
+                batch_dims.insert(key, d);
+                d
+            } else {
+                batch_dims.insert(key, vec.len());
+                vec.len()
+            };
+            if vec.len() != expected {
+                return Err(WdbxError::DimensionMismatch {
+                    expected,
+                    actual: vec.len(),
+                });
+            }
+        }
+    }
+    Ok(())
 }
 
 fn build_signed_block(
