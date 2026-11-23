@@ -154,15 +154,7 @@ impl KeyRegistry {
             keys: self.records.clone(),
         };
         let bytes = to_canonical_bytes(&persisted)?;
-        let tmp = path.with_extension("tmp");
-        fs::write(&tmp, &bytes)?;
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600));
-        }
-        fs::rename(&tmp, path)?;
-        Ok(())
+        crate::fsutil::write_atomic_private(path, &bytes)
     }
 
     pub fn active_signer(&self) -> &NodeSigner {

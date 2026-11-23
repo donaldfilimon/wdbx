@@ -1,9 +1,9 @@
 //! Segmented append-only Write-Ahead Log with CRC32 + SHA-256 chain & torn-tail recovery.
 
 use crate::error::{Result, WdbxError};
+use crate::fsutil::DirLock;
 use crate::schema::{WalKind, WalRecord};
 use crc32fast::Hasher as Crc32;
-use fd_lock::RwLock;
 use std::fs::{self, File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -38,7 +38,7 @@ pub struct WalChainIssue {
 
 pub struct WalWriter {
     dir: PathBuf,
-    _lock_file: RwLock<File>,
+    _lock: DirLock,
     current_segment_idx: u32,
     current_file: File,
     current_size: u64,
@@ -55,17 +55,7 @@ impl WalWriter {
         fsync_policy: FsyncPolicy,
     ) -> Result<(Self, Vec<WalRecord>, WalOpenReport)> {
         fs::create_dir_all(dir)?;
-        let lock_path = dir.join("wdbx.lock");
-        let lock_file = OpenOptions::new()
-            .create(true)
-            .read(true)
-            .write(true)
-            .truncate(false)
-            .open(&lock_path)?;
-        let mut lock = RwLock::new(lock_file);
-        if lock.try_write().is_err() {
-            return Err(WdbxError::Locked(dir.display().to_string()));
-        }
+        let lock = DirLock::acquire(&dir.join("wdbx.lock"))?;
 
         let mut segments = list_segments(dir)?;
         if segments.is_empty() {
@@ -203,7 +193,7 @@ impl WalWriter {
 
         let writer = Self {
             dir: dir.to_path_buf(),
-            _lock_file: lock,
+            _lock: lock,
             current_segment_idx: last_idx,
             current_file,
             current_size,

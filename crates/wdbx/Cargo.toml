@@ -17,7 +17,6 @@ chacha20poly1305.workspace = true
 ciborium.workspace = true
 crc32fast.workspace = true
 ed25519-dalek.workspace = true
-fd-lock.workspace = true
 hex.workspace = true
 rand.workspace = true
 rand_core.workspace = true
@@ -36,3 +35,6 @@ proptest.workspace = true
 [[bench]]
 name = "search"
 harness = false
+
+[lints]
+workspace = true

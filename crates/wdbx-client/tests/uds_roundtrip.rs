@@ -199,3 +199,71 @@ async fn wdbxd_uds_grpc_round_trip() {
     let _ = tx.send(());
     srv.await.unwrap();
 }
+
+#[tokio::test]
+async fn batch_put_and_blob_gc_over_uds() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Arc::new(Db::open(dir.path(), DbOptions::default()).unwrap());
+    let sock = dir.path().join("wdbx.sock");
+    let (tx, mut rx) = tokio::sync::oneshot::channel::<()>();
+    let srv_db = db.clone();
+    let srv_sock = sock.clone();
+    let srv = tokio::spawn(async move {
+        wdbx_server::serve_uds(srv_db, srv_sock, async move {
+            let _ = (&mut rx).await;
+        })
+        .await
+        .unwrap();
+    });
+    for _ in 0..50 {
+        if sock.exists() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    let client = wdbx_client::WdbxClient::connect_uds(&sock).await.unwrap();
+
+    assert!(
+        client
+            .put_blocks_batch(Vec::new())
+            .await
+            .unwrap()
+            .is_empty()
+    );
+
+    let drafts: Vec<BlockDraft> = (0..3000)
+        .map(|i| {
+            let mut d = BlockDraft::simple("batch3k", format!("b-{i}"), 1_000 + i);
+            d.state_summary.reservoir_embedding = Some(vec![(i % 13) as f32 + 1.0, 1.0, 0.5, 0.25]);
+            d.state_summary.embedder_id = Some("e4".into());
+            d
+        })
+        .collect();
+    let blocks = client.put_blocks_batch(drafts).await.unwrap();
+    assert_eq!(blocks.len(), 3000);
+    assert_eq!(blocks[2500].text, "b-2500");
+    let stats = client.stats().await.unwrap();
+    assert_eq!((stats.total_blocks, stats.total_vectors), (3000, 3000));
+
+    let mut bad = BlockDraft::simple("batch3k", "wrong dim", 9_999);
+    bad.state_summary.reservoir_embedding = Some(vec![0.1; 128]);
+    bad.state_summary.embedder_id = Some("e4".into());
+    match client.put_blocks_batch(vec![bad]).await {
+        Err(e) => assert!(e.to_string().to_lowercase().contains("dimension"), "{e}"),
+        Ok(_) => panic!("mismatched dimension accepted"),
+    }
+    assert_eq!(client.stats().await.unwrap().total_blocks, 3000);
+
+    db.put_blob("text/plain", b"orphan upload").unwrap();
+    assert_eq!(
+        client
+            .gc_blobs(std::time::Duration::from_secs(3600))
+            .await
+            .unwrap(),
+        0
+    );
+    assert_eq!(client.gc_blobs(std::time::Duration::ZERO).await.unwrap(), 1);
+
+    let _ = tx.send(());
+    srv.await.unwrap();
+}

@@ -17,6 +17,22 @@ use std::sync::Arc;
 #[async_trait]
 pub trait WdbxStore: Send + Sync {
     async fn put_block(&self, draft: BlockDraft) -> Result<WDBXBlock>;
+    /// Writes all drafts atomically (all or none). The default falls back to sequential
+    /// `put_block` calls, which is not atomic; both built-in stores override it.
+    async fn put_blocks_batch(&self, drafts: Vec<BlockDraft>) -> Result<Vec<WDBXBlock>> {
+        let mut out = Vec::with_capacity(drafts.len());
+        for d in drafts {
+            out.push(self.put_block(d).await?);
+        }
+        Ok(out)
+    }
+    /// Collects unreferenced blobs older than `min_age`. Unsupported by default.
+    async fn gc_blobs(&self, min_age: std::time::Duration) -> Result<usize> {
+        let _ = min_age;
+        Err(crate::error::WdbxError::InvalidArgument(
+            "gc_blobs is not supported by this store".into(),
+        ))
+    }
     async fn propose_write(
         &self,
         draft: BlockDraft,
@@ -80,6 +96,14 @@ impl EmbeddedStore {
 impl WdbxStore for EmbeddedStore {
     async fn put_block(&self, draft: BlockDraft) -> Result<WDBXBlock> {
         self.db.put_block(draft)
+    }
+
+    async fn put_blocks_batch(&self, drafts: Vec<BlockDraft>) -> Result<Vec<WDBXBlock>> {
+        self.db.put_blocks_batch(drafts)
+    }
+
+    async fn gc_blobs(&self, min_age: std::time::Duration) -> Result<usize> {
+        self.db.gc_blobs(min_age)
     }
 
     async fn propose_write(

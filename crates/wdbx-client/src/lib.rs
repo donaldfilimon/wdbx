@@ -105,6 +105,28 @@ impl WdbxStore for WdbxClient {
         from_canonical_bytes(&resp.block_cbor)
     }
 
+    async fn put_blocks_batch(&self, drafts: Vec<BlockDraft>) -> Result<Vec<WDBXBlock>> {
+        let mut cli = self.inner.clone();
+        let req = PutBlocksBatchRequest {
+            drafts_cbor: to_canonical_bytes(&drafts)?,
+        };
+        let resp = cli
+            .put_blocks_batch(req)
+            .await
+            .map_err(map_status)?
+            .into_inner();
+        from_canonical_bytes(&resp.blocks_cbor)
+    }
+
+    async fn gc_blobs(&self, min_age: std::time::Duration) -> Result<usize> {
+        let mut cli = self.inner.clone();
+        let req = GcBlobsRequest {
+            min_age_ms: u64::try_from(min_age.as_millis()).unwrap_or(u64::MAX),
+        };
+        let resp = cli.gc_blobs(req).await.map_err(map_status)?.into_inner();
+        Ok(resp.removed as usize)
+    }
+
     async fn propose_write(
         &self,
         draft: BlockDraft,

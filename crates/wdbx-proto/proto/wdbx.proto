@@ -4,6 +4,8 @@ package wdbx.v1;
 service MemoryService {
   rpc Health(HealthRequest) returns (HealthResponse);
   rpc PutBlock(PutBlockRequest) returns (BlockResponse);
+  rpc PutBlocksBatch(PutBlocksBatchRequest) returns (BlocksResponse);
+  rpc GcBlobs(GcBlobsRequest) returns (GcBlobsResponse);
   rpc ProposeWrite(ProposeWriteRequest) returns (ProposeWriteResponse);
   rpc GetBlock(GetBlockRequest) returns (GetBlockResponse);
   rpc DeleteBlock(DeleteBlockRequest) returns (SeqResponse);
@@ -31,6 +33,24 @@ message HealthResponse {
 
 message PutBlockRequest {
   bytes draft_cbor = 1;
+}
+
+// Canonical CBOR of Vec<BlockDraft>; the batch is all-or-nothing.
+message PutBlocksBatchRequest {
+  bytes drafts_cbor = 1;
+}
+
+// Canonical CBOR of Vec<WDBXBlock>, in request order.
+message BlocksResponse {
+  bytes blocks_cbor = 1;
+}
+
+message GcBlobsRequest {
+  uint64 min_age_ms = 1;
+}
+
+message GcBlobsResponse {
+  uint64 removed = 1;
 }
 
 message ProposeWriteRequest {

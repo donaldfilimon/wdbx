@@ -21,13 +21,14 @@ impl BlobStore {
     pub fn put(&self, media_type: &str, data: &[u8]) -> Result<BlobRef> {
         let digest: [u8; 32] = Sha256::digest(data).into();
         let path = self.blob_path(&digest);
-        if !path.exists() {
-            if let Some(parent) = path.parent() {
-                fs::create_dir_all(parent)?;
-            }
-            let tmp = path.with_extension("tmp");
-            fs::write(&tmp, data)?;
-            fs::rename(&tmp, &path)?;
+        if path.exists() {
+            // Re-upload of existing content: refresh mtime so the GC age floor protects it again.
+            fs::OpenOptions::new()
+                .write(true)
+                .open(&path)?
+                .set_modified(std::time::SystemTime::now())?;
+        } else {
+            crate::fsutil::write_durable_if_absent(&path, data)?;
         }
         Ok(BlobRef {
             sha256: digest,
@@ -73,6 +74,57 @@ impl BlobStore {
                     fs::remove_file(p)?;
                     removed += 1;
                 }
+            }
+        }
+        Ok(removed)
+    }
+
+    /// Removes unreferenced blobs last modified at least `min_age` ago. The age floor protects a
+    /// blob uploaded with `put_blob` whose referencing block has not been written yet.
+    pub fn gc_older_than(
+        &self,
+        live_digests: &HashSet<[u8; 32]>,
+        min_age: std::time::Duration,
+    ) -> Result<usize> {
+        let mut removed = 0usize;
+        if !self.root.exists() {
+            return Ok(0);
+        }
+        let now = std::time::SystemTime::now();
+        for prefix_entry in fs::read_dir(&self.root)? {
+            let prefix_path = prefix_entry?.path();
+            if !prefix_path.is_dir() {
+                continue;
+            }
+            let mut removed_here = false;
+            for entry in fs::read_dir(&prefix_path)? {
+                let entry = entry?;
+                let p = entry.path();
+                let Some(digest) = p
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .and_then(|n| hex::decode(n).ok())
+                    .and_then(|b| <[u8; 32]>::try_from(b.as_slice()).ok())
+                else {
+                    continue;
+                };
+                if live_digests.contains(&digest) {
+                    continue;
+                }
+                let age = entry
+                    .metadata()?
+                    .modified()
+                    .ok()
+                    .and_then(|m| now.duration_since(m).ok())
+                    .unwrap_or_default();
+                if age >= min_age {
+                    fs::remove_file(&p)?;
+                    removed += 1;
+                    removed_here = true;
+                }
+            }
+            if removed_here {
+                crate::fsutil::fsync_dir(&prefix_path)?;
             }
         }
         Ok(removed)

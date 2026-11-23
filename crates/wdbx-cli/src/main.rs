@@ -45,6 +45,15 @@ enum Cmd {
     At {
         seq: u64,
     },
+    /// Atomically write a batch of simple drafts read as a JSON array from stdin. Each item:
+    /// `{"collection", "text", "vector"?, "embedder_id"?, "created_at_utc_ms"?, "encrypted"?}`.
+    PutBatch,
+    /// Remove blobs no WAL record references (and sealed payloads of erased blocks).
+    Gc {
+        /// Keep unreferenced blobs younger than this, so pending uploads survive.
+        #[arg(long, default_value_t = 3600)]
+        min_age_secs: u64,
+    },
     PoisonBench,
     PatternBench,
     Bench {
@@ -71,6 +80,29 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if !rep.ok {
                 std::process::exit(2);
             }
+        }
+        Cmd::PutBatch => {
+            let items: Vec<SimpleDraft> = serde_json::from_reader(std::io::stdin().lock())?;
+            let now = current_unix_ms();
+            let drafts = items.into_iter().map(|d| d.into_draft(now)).collect();
+            let db = Db::open(&dir, DbOptions::default())?;
+            let blocks = db.put_blocks_batch(drafts)?;
+            let out: Vec<serde_json::Value> = blocks
+                .iter()
+                .map(|b| {
+                    serde_json::json!({
+                        "block_id": hex::encode(b.block_id),
+                        "seq": b.seq,
+                        "collection": b.collection,
+                    })
+                })
+                .collect();
+            println!("{}", serde_json::json!({ "blocks": out }));
+        }
+        Cmd::Gc { min_age_secs } => {
+            let db = Db::open(&dir, DbOptions::default())?;
+            let removed = db.gc_blobs(std::time::Duration::from_secs(min_age_secs))?;
+            println!("{}", serde_json::json!({ "removed": removed }));
         }
         Cmd::Stats => {
             let db = Db::open(&dir, DbOptions::default())?;
@@ -321,4 +353,37 @@ fn default_wdbx_home() -> PathBuf {
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from("."));
     home.join("Library/Application Support/wdbx")
+}
+
+#[derive(Debug, serde::Deserialize)]
+struct SimpleDraft {
+    collection: String,
+    text: String,
+    #[serde(default)]
+    vector: Option<Vec<f32>>,
+    #[serde(default)]
+    embedder_id: Option<String>,
+    #[serde(default)]
+    created_at_utc_ms: Option<i64>,
+    #[serde(default)]
+    encrypted: bool,
+}
+
+impl SimpleDraft {
+    fn into_draft(self, now_ms: i64) -> BlockDraft {
+        let mut d = BlockDraft::simple(
+            self.collection,
+            self.text,
+            self.created_at_utc_ms.unwrap_or(now_ms),
+        );
+        if self.vector.is_some() {
+            d.state_summary.embedder_id =
+                Some(self.embedder_id.unwrap_or_else(|| "default".into()));
+        }
+        d.state_summary.reservoir_embedding = self.vector;
+        if self.encrypted {
+            d.retention = wdbx::RetentionClass::Encrypted;
+        }
+        d
+    }
 }

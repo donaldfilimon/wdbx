@@ -1,8 +1,7 @@
 use proptest::prelude::*;
 use sha2::Digest;
 use std::collections::BTreeMap;
-use std::fs::{self, OpenOptions};
-use std::io::Write;
+use std::fs;
 use std::sync::Arc;
 use wdbx::index::l2_distance;
 use wdbx::wal::list_segments;
@@ -758,12 +757,8 @@ fn copy_dir_all(src: &std::path::Path, dst: &std::path::Path) -> std::io::Result
         if ty.is_dir() {
             copy_dir_all(&entry.path(), &dst.join(entry.file_name()))?;
         } else {
-            let mut out = OpenOptions::new()
-                .create(true)
-                .write(true)
-                .truncate(true)
-                .open(dst.join(entry.file_name()))?;
-            out.write_all(&fs::read(entry.path())?)?;
+            // fs::copy preserves permissions; the store refuses a group/world-readable KEK.
+            fs::copy(entry.path(), dst.join(entry.file_name()))?;
         }
     }
     Ok(())

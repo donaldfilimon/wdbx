@@ -19,3 +19,6 @@ wdbx-proto = { path = "../wdbx-proto" }
 tempfile.workspace = true
 tokio.workspace = true
 wdbx-server = { path = "../wdbx-server" }
+
+[lints]
+workspace = true

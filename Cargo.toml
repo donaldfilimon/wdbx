@@ -15,6 +15,9 @@ version = "0.1.0"
 license = "MIT OR Apache-2.0"
 authors = ["Donald Filimon"]
 
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
 [workspace.dependencies]
 arc-swap = "1.9.5"
 async-trait = "0.1"
@@ -24,7 +27,6 @@ clap = { version = "4.6.9", features = ["derive", "env"] }
 crc32fast = "1.5.5"
 criterion = "0.8.2"
 ed25519-dalek = { version = "3.0.0", features = ["rand_core", "pkcs8", "zeroize"] }
-fd-lock = "4.0.4"
 hex = "0.4.3"
 hyper-util = { version = "0.1.21", features = ["tokio"] }
 proptest = "1"

@@ -81,6 +81,28 @@ impl MemoryService for WdbxGrpcService {
         }))
     }
 
+    async fn put_blocks_batch(
+        &self,
+        request: Request<PutBlocksBatchRequest>,
+    ) -> Result<Response<BlocksResponse>, Status> {
+        let drafts: Vec<BlockDraft> = decode_cbor(&request.into_inner().drafts_cbor)?;
+        let blocks = self.db.put_blocks_batch(drafts).map_err(map_err)?;
+        Ok(Response::new(BlocksResponse {
+            blocks_cbor: encode_cbor(&blocks)?,
+        }))
+    }
+
+    async fn gc_blobs(
+        &self,
+        request: Request<GcBlobsRequest>,
+    ) -> Result<Response<GcBlobsResponse>, Status> {
+        let min_age = std::time::Duration::from_millis(request.into_inner().min_age_ms);
+        let removed = self.db.gc_blobs(min_age).map_err(map_err)?;
+        Ok(Response::new(GcBlobsResponse {
+            removed: removed as u64,
+        }))
+    }
+
     async fn propose_write(
         &self,
         request: Request<ProposeWriteRequest>,

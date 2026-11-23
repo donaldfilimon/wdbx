@@ -7,7 +7,9 @@ use crate::checkpoint::{load_latest_checkpoint, save_checkpoint};
 use crate::crypto::{
     KeyCheckOutcome, KeyRecord, KeyRegistry, NodeSigner, SealedPayload, encrypt_with_new_key,
 };
+use crate::dek::DekStore;
 use crate::error::{Result, WdbxError};
+use crate::fsutil::DirLock;
 use crate::index::{IndexHit, Metric};
 use crate::pattern::{
     ComplexityClass, PatternEntry, PatternExclusion, PatternInsert, PatternMatch, PatternQuery,
@@ -33,6 +35,9 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
+
+/// Media type of the blob holding an `Encrypted` block's sealed text.
+pub const SEALED_MEDIA_TYPE: &str = "application/wdbx-sealed-cbor";
 
 #[derive(Debug, Clone)]
 pub struct DbOptions {
@@ -87,27 +92,43 @@ pub struct VerifyReport {
     pub issues: Vec<VerifyIssue>,
 }
 
+/// What `Db::open` found and repaired while reconciling sealing keys with the WAL.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecoveryReport {
+    /// Live `Encrypted` blocks whose DEK is absent (created before DEKs were persisted, or lost).
+    pub missing_deks: Vec<BlockId>,
+    /// Erasures interrupted after the DEK was destroyed but before the Tombstone was logged.
+    /// The data is already unrecoverable; calling `crypto_erase` again logs the Tombstone.
+    pub pending_erasures: Vec<BlockId>,
+    /// DEKs removed because no `PutBlock` for them reached the WAL (crash before append).
+    pub orphan_deks_removed: usize,
+}
+
 struct WriterState {
     wal: WalWriter,
     keys: KeyRegistry,
     records: Vec<WalRecord>,
-    encrypted_keys: BTreeMap<BlockId, [u8; 32]>,
+    deks: DekStore,
     records_since_ckpt: u64,
 }
 
 pub struct Db {
+    _lock: DirLock,
     dir: PathBuf,
     options: DbOptions,
     current: ArcSwap<Snapshot>,
     writer: Mutex<WriterState>,
     blobs: BlobStore,
     open_report: WalOpenReport,
+    recovery: RecoveryReport,
 }
 
 impl Db {
     pub fn open(dir: impl AsRef<Path>, options: DbOptions) -> Result<Self> {
         let dir = dir.as_ref().to_path_buf();
         std::fs::create_dir_all(&dir)?;
+        // Held for the lifetime of `Db`: taken before any file in the store is read or created.
+        let lock = DirLock::acquire(&dir.join("wdbx.lock"))?;
         let wal_dir = dir.join("wal");
         let ckpt_dir = dir.join("checkpoints");
         let keys_path = dir.join("keys.cbor");
@@ -162,7 +183,11 @@ impl Db {
             )?;
         }
 
+        let mut deks = DekStore::open(&dir.join("deks"), &dir.join("kek.cbor"))?;
+        let recovery = reconcile_deks(&mut deks, &records, &snap)?;
+
         Ok(Self {
+            _lock: lock,
             dir,
             options,
             current: ArcSwap::from_pointee(snap),
@@ -170,12 +195,48 @@ impl Db {
                 wal,
                 keys: keys_mut,
                 records,
-                encrypted_keys: BTreeMap::new(),
+                deks,
                 records_since_ckpt: 0,
             }),
             blobs,
             open_report,
+            recovery,
         })
+    }
+
+    /// Garbage-collects blobs that no record in WAL history references, plus sealed payloads of
+    /// erased blocks (their key is gone, so the ciphertext is dead weight). History, not the live
+    /// snapshot, defines liveness because a rewind can bring a hidden block back. Blobs younger
+    /// than `min_age` are kept so an upload awaiting its block is never collected.
+    pub fn gc_blobs(&self, min_age: std::time::Duration) -> Result<usize> {
+        let st = self.writer.lock().unwrap();
+        let mut erased = std::collections::HashSet::new();
+        for r in &st.records {
+            if r.kind == WalKind::Tombstone
+                && let Ok(WalPayload::Tombstone { block_id, .. }) =
+                    from_canonical_bytes::<WalPayload>(&r.payload_bytes)
+            {
+                erased.insert(block_id);
+            }
+        }
+        let mut live = std::collections::HashSet::new();
+        for r in &st.records {
+            if let Some(b) = decode_put(r)? {
+                for blob in &b.observation_refs {
+                    let dead_seal =
+                        blob.media_type == SEALED_MEDIA_TYPE && erased.contains(&b.block_id);
+                    if !dead_seal {
+                        live.insert(blob.sha256);
+                    }
+                }
+            }
+        }
+        self.blobs.gc_older_than(&live, min_age)
+    }
+
+    /// Sealing-key reconciliation performed by the last `open`.
+    pub fn recovery_report(&self) -> &RecoveryReport {
+        &self.recovery
     }
 
     pub fn dir(&self) -> &Path {
@@ -246,9 +307,7 @@ impl Db {
                 let (key, sealed): ([u8; 32], SealedPayload) =
                     encrypt_with_new_key(draft.text.as_bytes())?;
                 let sealed_bytes = to_canonical_bytes(&sealed)?;
-                let blob_ref = self
-                    .blobs
-                    .put("application/wdbx-sealed-cbor", &sealed_bytes)?;
+                let blob_ref = self.blobs.put(SEALED_MEDIA_TYPE, &sealed_bytes)?;
                 draft.observation_refs.push(blob_ref);
                 draft.text = "[ENCRYPTED]".into();
                 Some(key)
@@ -305,14 +364,14 @@ impl Db {
             next.apply_put(blk.clone())?;
         }
 
+        // Sealing keys are durable before the blocks that need them become visible.
+        for (id, k) in &ekeys {
+            st.deks.put(id, k)?;
+        }
         let recs = st.wal.append_batch(wal_entries)?;
         let last_rec = recs.last().expect("non-empty batch produces records");
         next.seq = last_rec.seq;
         next.wal_head_hash = last_rec.hash;
-
-        for (id, k) in ekeys {
-            st.encrypted_keys.insert(id, k);
-        }
         st.records.extend(recs);
         st.records_since_ckpt += blocks.len() as u64;
         self.current.store(Arc::new(next));
@@ -395,15 +454,13 @@ impl Db {
             let (ekey, sealed): ([u8; 32], SealedPayload) =
                 encrypt_with_new_key(draft.text.as_bytes())?;
             let sealed_bytes = to_canonical_bytes(&sealed)?;
-            let blob_ref = self
-                .blobs
-                .put("application/wdbx-sealed-cbor", &sealed_bytes)?;
+            let blob_ref = self.blobs.put(SEALED_MEDIA_TYPE, &sealed_bytes)?;
             draft.observation_refs.push(blob_ref);
             draft.text = "[ENCRYPTED]".into();
             let blk = build_signed_block(seq, draft, sorted_parents, signer)?;
-            let blk = self.commit_put_locked(st, blk)?;
-            st.encrypted_keys.insert(blk.block_id, ekey);
-            return Ok(blk);
+            // The sealing key is durable before the block that needs it becomes visible.
+            st.deks.put(&blk.block_id, &ekey)?;
+            return self.commit_put_locked(st, blk);
         }
 
         let blk = build_signed_block(seq, draft, sorted_parents, signer)?;
@@ -433,46 +490,47 @@ impl Db {
         if blk.retention != RetentionClass::Encrypted {
             return Ok(blk.text.clone());
         }
-        let st = self.writer.lock().unwrap();
-        let key = st.encrypted_keys.get(&blk.block_id).ok_or_else(|| {
-            WdbxError::Crypto("encryption key destroyed or unavailable in memory".into())
-        })?;
+        let key = {
+            let mut st = self.writer.lock().unwrap();
+            st.deks.get(&blk.block_id)?.ok_or_else(|| {
+                WdbxError::Crypto("encryption key destroyed or unavailable".into())
+            })?
+        };
         let sealed_ref = blk
             .observation_refs
             .iter()
             .rev()
-            .find(|r| r.media_type == "application/wdbx-sealed-cbor")
+            .find(|r| r.media_type == SEALED_MEDIA_TYPE)
             .ok_or_else(|| WdbxError::NotFound("sealed payload blob ref missing".into()))?;
         let bytes = self.blobs.get_verified(&sealed_ref.sha256)?;
         let sealed: SealedPayload = from_canonical_bytes(&bytes)?;
-        let plain = crate::crypto::decrypt_with_key(key, &sealed)?;
+        let plain = crate::crypto::decrypt_with_key(&key, &sealed)?;
         String::from_utf8(plain).map_err(|e| WdbxError::Crypto(e.to_string()))
     }
 
+    /// Cryptographically erases `block_id`: its sealing key is destroyed durably *before* the
+    /// Tombstone is logged, so no crash leaves a recoverable key for an erased block. Works for
+    /// blocks hidden by a rewind or delete (looked up in WAL history) and is idempotent.
     pub fn crypto_erase(&self, block_id: BlockId, reason: String) -> Result<WDBXBlock> {
         let mut st = self.writer.lock().unwrap();
-        st.encrypted_keys.remove(&block_id);
         let snap = self.current.load_full();
-        let orig = snap
-            .get(&block_id)
-            .ok_or_else(|| WdbxError::NotFound(hex::encode(block_id)))?
-            .clone();
-        let now_ms = current_unix_ms();
-
-        let del_payload = WalPayload::Tombstone {
-            block_id,
-            reason: reason.clone(),
-            ts_ms: now_ms,
+        let orig = match snap.get(&block_id) {
+            Some(b) => b.clone(),
+            None => latest_put_in_history(&st.records, &block_id)?
+                .ok_or_else(|| WdbxError::NotFound(hex::encode(block_id)))?,
         };
-        let del_bytes = to_canonical_bytes(&del_payload)?;
-        let rec = st.wal.append(now_ms, WalKind::Tombstone, del_bytes)?;
-        let mut next = (*snap).clone();
-        next.apply_delete(&block_id);
-        next.seq = rec.seq;
-        next.wal_head_hash = rec.hash;
-        st.records.push(rec);
-        self.current.store(Arc::new(next));
 
+        let (tomb_logged, existing) = existing_tombstone(&st.records, &block_id)?;
+        if let Some(existing) = existing {
+            st.deks.destroy(&block_id)?;
+            st.deks.clear_erasing(&block_id)?;
+            return Ok(existing);
+        }
+
+        st.deks.mark_erasing(&block_id)?;
+        st.deks.destroy(&block_id)?;
+
+        let now_ms = current_unix_ms();
         let mut tomb_draft =
             BlockDraft::simple(&orig.collection, format!("[TOMBSTONE: {reason}]"), now_ms);
         tomb_draft.retention = RetentionClass::Tombstone;
@@ -480,11 +538,50 @@ impl Db {
         tomb_draft.edges = vec![ProvEdge {
             kind: crate::schema::ProvEdgeKind::Redacts,
             target: block_id,
-            note: reason,
+            note: reason.clone(),
             created_at_ms: now_ms,
         }];
         let signer = st.keys.active_signer().clone();
-        self.put_block_locked(&mut st, tomb_draft, &signer)
+        // A torn earlier attempt may have logged the Tombstone record without its block; then only
+        // the block is appended, so history never holds two Tombstones for one erase.
+        let mut entries = Vec::with_capacity(2);
+        if !tomb_logged {
+            entries.push((
+                now_ms,
+                WalKind::Tombstone,
+                to_canonical_bytes(&WalPayload::Tombstone {
+                    block_id,
+                    reason,
+                    ts_ms: now_ms,
+                })?,
+            ));
+        }
+        let tomb_seq = st.wal.head_seq + entries.len() as u64 + 1;
+        let tomb = build_signed_block(tomb_seq, tomb_draft, vec![block_id], &signer)?;
+        entries.push((
+            tomb.created_at_utc_ms,
+            WalKind::PutBlock,
+            to_canonical_bytes(&WalPayload::PutBlock(Box::new(tomb.clone())))?,
+        ));
+
+        let mut next = (*snap).clone();
+        next.apply_delete(&block_id);
+        next.apply_put(tomb.clone())?;
+
+        // One batch: a torn tail is truncated on open, and a retry appends whatever is missing.
+        let n = entries.len() as u64;
+        let recs = st.wal.append_batch(entries)?;
+        let last = recs
+            .last()
+            .expect("at least the tombstone block is appended");
+        next.seq = last.seq;
+        next.wal_head_hash = last.hash;
+        st.records.extend(recs);
+        st.records_since_ckpt += n;
+        self.current.store(Arc::new(next));
+        st.deks.clear_erasing(&block_id)?;
+        self.maybe_checkpoint_locked(&mut st)?;
+        Ok(tomb)
     }
 
     pub fn delete_block(&self, block_id: BlockId, reason: impl Into<String>) -> Result<u64> {
@@ -1546,6 +1643,109 @@ fn apply_wal_record_to_snapshot(
     snap.seq = rec.seq;
     snap.wal_head_hash = rec.hash;
     Ok(())
+}
+
+fn decode_put(rec: &WalRecord) -> Result<Option<WDBXBlock>> {
+    if rec.kind != WalKind::PutBlock {
+        return Ok(None);
+    }
+    match from_canonical_bytes::<WalPayload>(&rec.payload_bytes)? {
+        WalPayload::PutBlock(b) => Ok(Some(*b)),
+        _ => Ok(None),
+    }
+}
+
+fn latest_put_in_history(records: &[WalRecord], block_id: &BlockId) -> Result<Option<WDBXBlock>> {
+    for rec in records.iter().rev() {
+        if let Some(b) = decode_put(rec)?
+            && &b.block_id == block_id
+        {
+            return Ok(Some(b));
+        }
+    }
+    Ok(None)
+}
+
+/// Whether a Tombstone record for `block_id` is logged, and the tombstone block of a completed
+/// `crypto_erase`, if that reached the WAL too.
+fn existing_tombstone(
+    records: &[WalRecord],
+    block_id: &BlockId,
+) -> Result<(bool, Option<WDBXBlock>)> {
+    let tombstoned = records.iter().any(|r| {
+        r.kind == WalKind::Tombstone
+            && matches!(
+                from_canonical_bytes::<WalPayload>(&r.payload_bytes),
+                Ok(WalPayload::Tombstone { block_id: id, .. }) if &id == block_id
+            )
+    });
+    if !tombstoned {
+        return Ok((false, None));
+    }
+    for rec in records.iter().rev() {
+        if let Some(b) = decode_put(rec)?
+            && b.retention == RetentionClass::Tombstone
+            && b.provenance.parent_hashes.contains(block_id)
+        {
+            return Ok((true, Some(b)));
+        }
+    }
+    Ok((true, None))
+}
+
+/// Reconciles stored DEKs with WAL history after replay: finishes interrupted erasures, drops
+/// keys whose block never reached the WAL, and reports live encrypted blocks without a key.
+fn reconcile_deks(
+    deks: &mut DekStore,
+    records: &[WalRecord],
+    snap: &Snapshot,
+) -> Result<RecoveryReport> {
+    let mut report = RecoveryReport::default();
+    let tombstoned: std::collections::HashSet<BlockId> = records
+        .iter()
+        .filter(|r| r.kind == WalKind::Tombstone)
+        .filter_map(
+            |r| match from_canonical_bytes::<WalPayload>(&r.payload_bytes) {
+                Ok(WalPayload::Tombstone { block_id, .. }) => Some(block_id),
+                _ => None,
+            },
+        )
+        .collect();
+
+    for id in deks.pending_erasures()? {
+        deks.destroy(&id)?;
+        if tombstoned.contains(&id) {
+            deks.clear_erasing(&id)?;
+        } else {
+            report.pending_erasures.push(id);
+        }
+    }
+
+    let stored = deks.list_ids()?;
+    if !stored.is_empty() {
+        let mut put_ids = std::collections::HashSet::new();
+        for rec in records {
+            if let Some(b) = decode_put(rec)? {
+                put_ids.insert(b.block_id);
+            }
+        }
+        for id in stored {
+            if !put_ids.contains(&id) || tombstoned.contains(&id) {
+                deks.destroy(&id)?;
+                report.orphan_deks_removed += 1;
+            }
+        }
+    }
+
+    for shard in &snap.shards {
+        for blk in shard.iter_blocks() {
+            if blk.retention == RetentionClass::Encrypted && !deks.contains(&blk.block_id) {
+                report.missing_deks.push(blk.block_id);
+            }
+        }
+    }
+    report.missing_deks.sort_unstable();
+    Ok(report)
 }
 
 pub fn current_unix_ms() -> i64 {

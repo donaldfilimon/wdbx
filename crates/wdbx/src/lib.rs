@@ -3,7 +3,9 @@ pub mod blobs;
 pub mod cbor;
 pub mod checkpoint;
 pub mod crypto;
+pub mod dek;
 pub mod error;
+pub mod fsutil;
 pub mod index;
 pub mod mvcc;
 pub mod pattern;
@@ -21,7 +23,9 @@ pub use cbor::{CANONICAL_PROFILE_ID, commitment_digest, from_canonical_bytes, to
 pub use crypto::{KeyCheckOutcome, KeyRecord, KeyRegistry, KeyStatus, NodeSigner};
 pub use error::{Result, WdbxError};
 pub use index::{IndexHit, Metric, VectorIndex};
-pub use mvcc::{Db, DbOptions, DbStats, VerifyIssue, VerifyReport, current_unix_ms};
+pub use mvcc::{
+    Db, DbOptions, DbStats, RecoveryReport, VerifyIssue, VerifyReport, current_unix_ms,
+};
 pub use pattern::{
     AuthorityLevel, ComplexityClass, DEFAULT_PATTERN_TABLE_CAPACITY, PATTERN_ID_VERSION,
     PatternBenchReport, PatternEntry, PatternExclusion, PatternInsert, PatternMatch, PatternQuery,
