@@ -1,0 +1,46 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/wdbx",
+    "crates/wdbx-proto",
+    "crates/wdbx-server",
+    "crates/wdbx-client",
+    "crates/wdbx-cli",
+]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.100"
+version = "0.1.0"
+license = "MIT OR Apache-2.0"
+authors = ["Donald Filimon"]
+
+[workspace.dependencies]
+arc-swap = "1.9.5"
+async-trait = "0.1"
+chacha20poly1305 = "0.11.0"
+ciborium = "0.2.2"
+clap = { version = "4.6.9", features = ["derive", "env"] }
+crc32fast = "1.5.5"
+criterion = "0.8.2"
+ed25519-dalek = { version = "3.0.0", features = ["rand_core", "pkcs8", "zeroize"] }
+fd-lock = "4.0.4"
+hex = "0.4.3"
+hyper-util = { version = "0.1.21", features = ["tokio"] }
+proptest = "1"
+prost = "0.14.6"
+rand = "0.10.4"
+rand_core = "0.10.1"
+rayon = "1.12.0"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11.1"
+tempfile = "3"
+thiserror = "2"
+tokio = { version = "1.54.1", features = ["full"] }
+tokio-stream = { version = "0.1.19", features = ["net"] }
+tonic = { version = "0.14.9", features = ["transport"] }
+tonic-prost = "0.14.9"
+tonic-prost-build = "0.14.9"
+tower = "0.5.3"
+xxhash-rust = { version = "0.8.21", features = ["xxh3"] }

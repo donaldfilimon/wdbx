@@ -1,0 +1,340 @@
+use std::net::SocketAddr;
+use std::path::PathBuf;
+use std::sync::Arc;
+use tokio::net::UnixListener;
+use tokio_stream::wrappers::UnixListenerStream;
+use tonic::{Request, Response, Status, transport::Server};
+use wdbx::{
+    BlockDraft, BlockId, Db, Metric, PatternInsert, PatternQuery, PatternTableConfig, ProvEdge,
+    RetrievalQuery, WriteGateSignals, from_canonical_bytes, to_canonical_bytes,
+};
+use wdbx_proto::pb::memory_service_server::{MemoryService, MemoryServiceServer};
+use wdbx_proto::pb::*;
+
+pub struct WdbxGrpcService {
+    db: Arc<Db>,
+}
+
+impl WdbxGrpcService {
+    pub fn new(db: Arc<Db>) -> Self {
+        Self { db }
+    }
+}
+
+fn map_err(e: wdbx::WdbxError) -> Status {
+    match e {
+        wdbx::WdbxError::NotFound(m) => Status::not_found(m),
+        wdbx::WdbxError::InvalidArgument(_) | wdbx::WdbxError::DimensionMismatch { .. } => {
+            Status::invalid_argument(e.to_string())
+        }
+        wdbx::WdbxError::InvalidRewind { .. } => Status::invalid_argument(e.to_string()),
+        wdbx::WdbxError::DuplicateTable(t) => {
+            Status::already_exists(format!("duplicate_table:{t}"))
+        }
+        wdbx::WdbxError::DuplicatePattern(t) => {
+            Status::already_exists(format!("duplicate_pattern:{t}"))
+        }
+        wdbx::WdbxError::TableCapacityExceeded { table, capacity } => {
+            Status::resource_exhausted(format!("{table}:{capacity}"))
+        }
+        wdbx::WdbxError::ScopeDenied(m) => Status::permission_denied(m),
+        _ => Status::internal(e.to_string()),
+    }
+}
+
+fn decode_cbor<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<T, Status> {
+    from_canonical_bytes(bytes).map_err(|e| Status::invalid_argument(e.to_string()))
+}
+
+fn encode_cbor<T: serde::Serialize>(val: &T) -> Result<Vec<u8>, Status> {
+    to_canonical_bytes(val).map_err(|e| Status::internal(e.to_string()))
+}
+
+fn parse_block_id(bytes: &[u8]) -> Result<BlockId, Status> {
+    bytes
+        .try_into()
+        .map_err(|_| Status::invalid_argument("block_id must be 32 bytes"))
+}
+
+#[tonic::async_trait]
+impl MemoryService for WdbxGrpcService {
+    async fn health(
+        &self,
+        _request: Request<HealthRequest>,
+    ) -> Result<Response<HealthResponse>, Status> {
+        let stats = self.db.stats();
+        Ok(Response::new(HealthResponse {
+            ok: true,
+            head_seq: stats.head_seq,
+            active_key_id: stats.active_key_id,
+        }))
+    }
+
+    async fn put_block(
+        &self,
+        request: Request<PutBlockRequest>,
+    ) -> Result<Response<BlockResponse>, Status> {
+        let draft: BlockDraft = decode_cbor(&request.into_inner().draft_cbor)?;
+        let blk = self.db.put_block(draft).map_err(map_err)?;
+        Ok(Response::new(BlockResponse {
+            block_cbor: encode_cbor(&blk)?,
+        }))
+    }
+
+    async fn propose_write(
+        &self,
+        request: Request<ProposeWriteRequest>,
+    ) -> Result<Response<ProposeWriteResponse>, Status> {
+        let inner = request.into_inner();
+        let draft: BlockDraft = decode_cbor(&inner.draft_cbor)?;
+        let signals: WriteGateSignals = decode_cbor(&inner.signals_cbor)?;
+        let (decision, blk) = self.db.propose_write(draft, &signals).map_err(map_err)?;
+        let block_cbor = match blk {
+            Some(b) => Some(encode_cbor(&b)?),
+            None => None,
+        };
+        Ok(Response::new(ProposeWriteResponse {
+            decision_cbor: encode_cbor(&decision)?,
+            block_cbor,
+        }))
+    }
+
+    async fn get_block(
+        &self,
+        request: Request<GetBlockRequest>,
+    ) -> Result<Response<GetBlockResponse>, Status> {
+        let id = parse_block_id(&request.into_inner().block_id)?;
+        let blk = self.db.get(&id);
+        let block_cbor = match blk {
+            Some(b) => Some(encode_cbor(&b)?),
+            None => None,
+        };
+        Ok(Response::new(GetBlockResponse { block_cbor }))
+    }
+
+    async fn delete_block(
+        &self,
+        request: Request<DeleteBlockRequest>,
+    ) -> Result<Response<SeqResponse>, Status> {
+        let inner = request.into_inner();
+        let id = parse_block_id(&inner.block_id)?;
+        let seq = self.db.delete_block(id, inner.reason).map_err(map_err)?;
+        Ok(Response::new(SeqResponse { seq }))
+    }
+
+    async fn add_edge(
+        &self,
+        request: Request<AddEdgeRequest>,
+    ) -> Result<Response<SeqResponse>, Status> {
+        let inner = request.into_inner();
+        let id = parse_block_id(&inner.source_block)?;
+        let edge: ProvEdge = decode_cbor(&inner.edge_cbor)?;
+        let seq = self.db.add_edge(id, edge).map_err(map_err)?;
+        Ok(Response::new(SeqResponse { seq }))
+    }
+
+    async fn retrieve(
+        &self,
+        request: Request<RetrieveRequest>,
+    ) -> Result<Response<RetrieveResponse>, Status> {
+        let q: RetrievalQuery = decode_cbor(&request.into_inner().query_cbor)?;
+        let res = self.db.retrieve(&q).map_err(map_err)?;
+        Ok(Response::new(RetrieveResponse {
+            result_cbor: encode_cbor(&res)?,
+        }))
+    }
+
+    async fn search_vectors(
+        &self,
+        request: Request<SearchVectorsRequest>,
+    ) -> Result<Response<SearchVectorsResponse>, Status> {
+        let inner = request.into_inner();
+        let metric = if inner.l2_metric {
+            Metric::L2
+        } else {
+            Metric::Cosine
+        };
+        let hits = self
+            .db
+            .search_vectors(
+                &inner.collection,
+                &inner.embedder_id,
+                &inner.query,
+                metric,
+                inner.k as usize,
+            )
+            .map_err(map_err)?;
+        Ok(Response::new(SearchVectorsResponse {
+            hits_cbor: encode_cbor(&hits)?,
+        }))
+    }
+
+    async fn list_collection(
+        &self,
+        request: Request<ListCollectionRequest>,
+    ) -> Result<Response<ListCollectionResponse>, Status> {
+        let col = request.into_inner().collection;
+        let snap = self.db.snapshot();
+        let blocks: Vec<wdbx::WDBXBlock> =
+            snap.list_collection(&col).into_iter().cloned().collect();
+        Ok(Response::new(ListCollectionResponse {
+            blocks_cbor: encode_cbor(&blocks)?,
+        }))
+    }
+
+    async fn check_anomaly(
+        &self,
+        request: Request<CheckAnomalyRequest>,
+    ) -> Result<Response<CheckAnomalyResponse>, Status> {
+        let inner = request.into_inner();
+        let rep = self
+            .db
+            .detect_anomaly(
+                &inner.collection,
+                &inner.embedder_id,
+                &inner.query,
+                inner.sample_k as usize,
+                inner.k_sigma,
+            )
+            .map_err(map_err)?;
+        Ok(Response::new(CheckAnomalyResponse {
+            report_cbor: encode_cbor(&rep)?,
+        }))
+    }
+
+    async fn rewind_global(
+        &self,
+        request: Request<RewindGlobalRequest>,
+    ) -> Result<Response<SeqResponse>, Status> {
+        let inner = request.into_inner();
+        let seq = self
+            .db
+            .rewind_to(inner.target_seq, inner.reason)
+            .map_err(map_err)?;
+        Ok(Response::new(SeqResponse { seq }))
+    }
+
+    async fn rewind_collection(
+        &self,
+        request: Request<RewindCollectionRequest>,
+    ) -> Result<Response<SeqResponse>, Status> {
+        let inner = request.into_inner();
+        let seq = self
+            .db
+            .rewind_collection(inner.collection, inner.target_seq, inner.reason)
+            .map_err(map_err)?;
+        Ok(Response::new(SeqResponse { seq }))
+    }
+
+    async fn verify(
+        &self,
+        request: Request<VerifyRequest>,
+    ) -> Result<Response<VerifyResponse>, Status> {
+        let inner = request.into_inner();
+        let range = match (inner.from_seq, inner.to_seq) {
+            (Some(a), Some(b)) => Some((a, b)),
+            _ => None,
+        };
+        let rep = self.db.verify(range).map_err(map_err)?;
+        Ok(Response::new(VerifyResponse {
+            report_cbor: encode_cbor(&rep)?,
+        }))
+    }
+
+    async fn stats(
+        &self,
+        _request: Request<StatsRequest>,
+    ) -> Result<Response<StatsResponse>, Status> {
+        let st = self.db.stats();
+        Ok(Response::new(StatsResponse {
+            stats_cbor: encode_cbor(&st)?,
+        }))
+    }
+
+    async fn create_pattern_table(
+        &self,
+        request: Request<CreatePatternTableRequest>,
+    ) -> Result<Response<PatternTableMetaResponse>, Status> {
+        let cfg: PatternTableConfig = decode_cbor(&request.into_inner().config_cbor)?;
+        let meta = self.db.create_pattern_table(cfg).map_err(map_err)?;
+        Ok(Response::new(PatternTableMetaResponse {
+            meta_cbor: encode_cbor(&meta)?,
+        }))
+    }
+
+    async fn insert_pattern(
+        &self,
+        request: Request<InsertPatternRequest>,
+    ) -> Result<Response<PatternEntryResponse>, Status> {
+        let inner = request.into_inner();
+        let input: PatternInsert = decode_cbor(&inner.insert_cbor)?;
+        let entry = self
+            .db
+            .insert_pattern(&inner.table_name, input)
+            .map_err(map_err)?;
+        Ok(Response::new(PatternEntryResponse {
+            entry_cbor: encode_cbor(&entry)?,
+        }))
+    }
+
+    async fn query_patterns(
+        &self,
+        request: Request<QueryPatternsRequest>,
+    ) -> Result<Response<QueryPatternsResponse>, Status> {
+        let query: PatternQuery = decode_cbor(&request.into_inner().query_cbor)?;
+        let result = self.db.query_patterns(&query).map_err(map_err)?;
+        Ok(Response::new(QueryPatternsResponse {
+            result_cbor: encode_cbor(&result)?,
+        }))
+    }
+
+    async fn list_pattern_tables(
+        &self,
+        _request: Request<ListPatternTablesRequest>,
+    ) -> Result<Response<ListPatternTablesResponse>, Status> {
+        let tables = self.db.list_pattern_tables();
+        Ok(Response::new(ListPatternTablesResponse {
+            tables_cbor: encode_cbor(&tables)?,
+        }))
+    }
+}
+
+pub async fn serve_uds(
+    db: Arc<Db>,
+    socket_path: PathBuf,
+    shutdown: impl std::future::Future<Output = ()> + Send + 'static,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    if socket_path.exists() {
+        let _ = std::fs::remove_file(&socket_path);
+    }
+    if let Some(parent) = socket_path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let listener = UnixListener::bind(&socket_path)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&socket_path, std::fs::Permissions::from_mode(0o600));
+    }
+    let incoming = UnixListenerStream::new(listener);
+    let svc = MemoryServiceServer::new(WdbxGrpcService::new(db));
+    Server::builder()
+        .add_service(svc)
+        .serve_with_incoming_shutdown(incoming, shutdown)
+        .await?;
+    let _ = std::fs::remove_file(&socket_path);
+    Ok(())
+}
+
+pub async fn serve_tcp(
+    db: Arc<Db>,
+    addr: SocketAddr,
+    shutdown: impl std::future::Future<Output = ()> + Send + 'static,
+) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let svc = MemoryServiceServer::new(WdbxGrpcService::new(db));
+    Server::builder()
+        .add_service(svc)
+        .serve_with_shutdown(addr, shutdown)
+        .await?;
+    Ok(())
+}

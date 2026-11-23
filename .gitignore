@@ -6,3 +6,9 @@ target/
 *.profraw
 *.profdata
 .DS_Store
+!Cargo.lock
+wal/
+checkpoints/
+blobs/
+keys.cbor
+*.sock

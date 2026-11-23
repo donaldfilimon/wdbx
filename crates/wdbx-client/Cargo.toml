@@ -1,0 +1,21 @@
+[package]
+name = "wdbx-client"
+edition.workspace = true
+rust-version.workspace = true
+version.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+hyper-util.workspace = true
+tokio.workspace = true
+tonic.workspace = true
+tower.workspace = true
+wdbx = { path = "../wdbx" }
+wdbx-proto = { path = "../wdbx-proto" }
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio.workspace = true
+wdbx-server = { path = "../wdbx-server" }

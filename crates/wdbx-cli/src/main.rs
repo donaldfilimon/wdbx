@@ -1,0 +1,324 @@
+use clap::{Parser, Subcommand};
+use std::fs;
+use std::path::PathBuf;
+use std::time::Instant;
+use wdbx::{
+    BlockDraft, Db, DbOptions, FsyncPolicy, Metric, current_unix_ms, run_pattern_benchmark,
+    run_poison_benchmark,
+};
+
+#[derive(Debug, Parser)]
+#[command(
+    name = "wdbx",
+    about = "WDBX provenance-aware episodic & vector store CLI"
+)]
+struct Cli {
+    #[arg(long, env = "WDBX_HOME")]
+    data_dir: Option<PathBuf>,
+
+    #[command(subcommand)]
+    cmd: Cmd,
+}
+
+#[derive(Debug, Subcommand)]
+enum Cmd {
+    Verify {
+        #[arg(long)]
+        from: Option<u64>,
+        #[arg(long)]
+        to: Option<u64>,
+    },
+    Stats,
+    Dump {
+        #[arg(long, default_value_t = 1)]
+        from: u64,
+        #[arg(long, default_value_t = 100)]
+        to: u64,
+    },
+    Rewind {
+        seq: u64,
+        #[arg(long)]
+        collection: Option<String>,
+        #[arg(long)]
+        reason: String,
+    },
+    At {
+        seq: u64,
+    },
+    PoisonBench,
+    PatternBench,
+    Bench {
+        #[arg(long)]
+        usl: bool,
+        #[arg(long)]
+        out_doc: Option<PathBuf>,
+    },
+}
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let cli = Cli::parse();
+    let dir = cli.data_dir.unwrap_or_else(default_wdbx_home);
+
+    match cli.cmd {
+        Cmd::Verify { from, to } => {
+            let db = Db::open(&dir, DbOptions::default())?;
+            let range = match (from, to) {
+                (Some(a), Some(b)) => Some((a, b)),
+                _ => None,
+            };
+            let rep = db.verify(range)?;
+            println!("{}", serde_json::to_string_pretty(&rep)?);
+            if !rep.ok {
+                std::process::exit(2);
+            }
+        }
+        Cmd::Stats => {
+            let db = Db::open(&dir, DbOptions::default())?;
+            let st = db.stats();
+            println!("{}", serde_json::to_string_pretty(&st)?);
+        }
+        Cmd::Dump { from, to } => {
+            let db = Db::open(&dir, DbOptions::default())?;
+            let recs = db.records_slice(from, to)?;
+            for r in recs {
+                println!(
+                    "seq={} ts={} kind={:?} hash={}",
+                    r.seq,
+                    r.ts_ms,
+                    r.kind,
+                    hex::encode(&r.hash[..8])
+                );
+            }
+        }
+        Cmd::Rewind {
+            seq,
+            collection,
+            reason,
+        } => {
+            let db = Db::open(&dir, DbOptions::default())?;
+            let new_seq = if let Some(col) = collection {
+                db.rewind_collection(col, seq, reason)?
+            } else {
+                db.rewind_to(seq, reason)?
+            };
+            println!("rewound via appended WAL seq={new_seq}");
+        }
+        Cmd::At { seq } => {
+            let db = Db::open(&dir, DbOptions::default())?;
+            let snap = db.at(seq)?;
+            println!(
+                "snapshot at seq={} blocks={} vectors={} root={}",
+                snap.seq,
+                snap.total_blocks(),
+                snap.total_vectors(),
+                hex::encode(&snap.index_root_hash()[..8])
+            );
+        }
+        Cmd::PoisonBench => {
+            let rep = run_poison_benchmark()?;
+            println!("{}", serde_json::to_string_pretty(&rep)?);
+            if rep.invalid_blocks_accepted > 0 {
+                std::process::exit(3);
+            }
+        }
+        Cmd::PatternBench => {
+            let rep = run_pattern_benchmark()?;
+            println!("{}", serde_json::to_string_pretty(&rep)?);
+            if !rep.all_checks_passed {
+                std::process::exit(4);
+            }
+        }
+        Cmd::Bench { usl, out_doc } => {
+            run_bench_suite(usl, out_doc)?;
+        }
+    }
+    Ok(())
+}
+
+fn run_bench_suite(usl: bool, out_doc: Option<PathBuf>) -> Result<(), Box<dyn std::error::Error>> {
+    let shards_list = if usl { vec![1, 2, 4, 8, 10] } else { vec![4] };
+    let sizes = [10_000usize, 100_000usize];
+    let dim = 384usize;
+    let queries_count = 50usize;
+
+    let mut rows = Vec::new();
+    let mut usl_points: Vec<(f64, f64)> = Vec::new(); // (shards, throughput_qps)
+
+    for &n_vecs in &sizes {
+        // Generate deterministic dataset once per size
+        let mut vecs = Vec::with_capacity(n_vecs);
+        for i in 0..n_vecs {
+            let mut v = vec![0.0f32; dim];
+            for (d, slot) in v.iter_mut().enumerate() {
+                let seed = ((i * 131 + d * 17) % 1000) as f32 / 1000.0;
+                *slot = seed - 0.5;
+            }
+            vecs.push(v);
+        }
+        let mut queries = Vec::with_capacity(queries_count);
+        for q_idx in 0..queries_count {
+            let mut q = vec![0.0f32; dim];
+            for (d, slot) in q.iter_mut().enumerate() {
+                let seed = ((q_idx * 97 + d * 31) % 1000) as f32 / 1000.0;
+                *slot = seed - 0.5;
+            }
+            queries.push(q);
+        }
+
+        for &n_shards in &shards_list {
+            let tmp = tempfile::tempdir()?;
+            let db = Db::open(
+                tmp.path(),
+                DbOptions {
+                    num_shards: n_shards,
+                    fsync_policy: FsyncPolicy::Never,
+                    checkpoint_interval: 0,
+                    ..Default::default()
+                },
+            )?;
+            let now = current_unix_ms();
+            let t_ins = Instant::now();
+            for (chunk_idx, chunk) in vecs.chunks(1000).enumerate() {
+                let mut batch = Vec::with_capacity(chunk.len());
+                for (offset, vec) in chunk.iter().enumerate() {
+                    let i = chunk_idx * 1000 + offset;
+                    let mut draft = BlockDraft::simple("bench", format!("item-{i}"), now);
+                    draft.state_summary.reservoir_embedding = Some(vec.clone());
+                    draft.state_summary.embedder_id = Some("bench384".into());
+                    batch.push(draft);
+                }
+                db.put_blocks_batch(batch)?;
+            }
+            db.flush()?;
+            let ins_secs = t_ins.elapsed().as_secs_f64();
+            let ins_rate = (n_vecs as f64) / ins_secs.max(1e-9);
+
+            // Warm up
+            let _ = db.search_vectors("bench", "bench384", &queries[0], Metric::Cosine, 10)?;
+
+            let mut latencies_us = Vec::with_capacity(queries_count);
+            let t_search = Instant::now();
+            for q in &queries {
+                let t0 = Instant::now();
+                let _ = db.search_vectors("bench", "bench384", q, Metric::Cosine, 10)?;
+                latencies_us.push(t0.elapsed().as_secs_f64() * 1000.0);
+            }
+            let total_search_secs = t_search.elapsed().as_secs_f64();
+            let qps = (queries_count as f64) / total_search_secs.max(1e-9);
+            latencies_us.sort_by(|a, b| a.total_cmp(b));
+            let p50 = latencies_us[latencies_us.len() / 2];
+            let p99 = latencies_us
+                [((latencies_us.len() as f64 * 0.99) as usize).min(latencies_us.len() - 1)];
+
+            println!(
+                "n={n_vecs} shards={n_shards} insert={ins_rate:.0} vec/s qps={qps:.1} p50={p50:.3}ms p99={p99:.3}ms"
+            );
+            rows.push((n_vecs, n_shards, ins_rate, qps, p50, p99));
+            if n_vecs == 100_000 {
+                usl_points.push((n_shards as f64, qps));
+            }
+        }
+    }
+
+    let (sigma, kappa) = if usl && usl_points.len() >= 3 {
+        fit_usl(&usl_points)
+    } else {
+        (0.0, 0.0)
+    };
+    if usl {
+        println!("USL fit on 100k x 384d: sigma={sigma:.6}, kappa={kappa:.6}");
+    }
+
+    let poison = run_poison_benchmark()?;
+    println!("Poison bench: {}", serde_json::to_string(&poison)?);
+
+    if let Some(doc_path) = out_doc {
+        if let Some(parent) = doc_path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let commit = std::process::Command::new("git")
+            .args(["rev-parse", "--short", "HEAD"])
+            .output()
+            .ok()
+            .and_then(|o| String::from_utf8(o.stdout).ok())
+            .unwrap_or_else(|| "uncommitted".into());
+        let commit = commit.trim();
+        let cpu = std::process::Command::new("sysctl")
+            .args(["-n", "machdep.cpu.brand_string"])
+            .output()
+            .ok()
+            .and_then(|o| String::from_utf8(o.stdout).ok())
+            .unwrap_or_else(|| "unknown".into());
+        let cpu = cpu.trim();
+
+        let mut md = String::new();
+        md.push_str("# WDBX Observed Benchmarks\n\n");
+        md.push_str(&format!("- **Host CPU:** {cpu}\n"));
+        md.push_str(&format!("- **Git Commit:** `{commit}`\n"));
+        md.push_str("- **Vector Dim:** 384 (exact parallel sharded cosine top-10)\n");
+        md.push_str("- **WAL Fsync:** `FsyncPolicy::Never` for raw throughput isolation; durable sync benchmarks are tracked separately.\n\n");
+        md.push_str("| Vectors | Shards | Insert (vec/s) | Search (QPS) | p50 (ms) | p99 (ms) |\n");
+        md.push_str("|---:|---:|---:|---:|---:|---:|\n");
+        for (n, s, ins, qps, p50, p99) in &rows {
+            md.push_str(&format!(
+                "| {n} | {s} | {ins:.0} | {qps:.1} | {p50:.3} | {p99:.3} |\n"
+            ));
+        }
+        if usl {
+            md.push_str(&format!(
+                "\n## Universal Scalability Law Fit (100k x 384d)\n\nModel: $C(n) = \\frac{{n}}{{1 + \\sigma(n-1) + \\kappa n(n-1)}}$ normalized to $n=1$ QPS.\n\n- Contention ($\\sigma$): `{sigma:.6}`\n- Coherency ($\\kappa$): `{kappa:.6}`\n"
+            ));
+        }
+        md.push_str("\n## CSAPS Section 8.8 Semantic Poisoning Benchmark\n\n");
+        md.push_str(&format!(
+            "- Invalid blocks injected: {}\n- Invalid blocks accepted: {}\n- Evidence-weighted top-1 is valid current success: {}\n- Similarity-only baseline top-1 was poisoned/stale: {}\n- Harmful blocks in top-3 (evidence-weighted vs sim-only): {} vs {}\n",
+            poison.invalid_blocks_injected,
+            poison.invalid_blocks_accepted,
+            poison.evidence_top1_is_valid_success,
+            poison.sim_only_top1_is_poison_or_stale,
+            poison.evidence_harmful_in_top3,
+            poison.sim_only_harmful_in_top3
+        ));
+        fs::write(&doc_path, md)?;
+        println!("Wrote benchmark report to {}", doc_path.display());
+    }
+    Ok(())
+}
+
+/// Grid + coordinate refinement least-squares fit of USL (sigma, kappa >= 0).
+fn fit_usl(points: &[(f64, f64)]) -> (f64, f64) {
+    let base_qps = points.first().map(|p| p.1).unwrap_or(1.0).max(1e-9);
+    let obs: Vec<(f64, f64)> = points.iter().map(|&(n, q)| (n, q / base_qps)).collect();
+
+    let mut best_sigma = 0.0f64;
+    let mut best_kappa = 0.0f64;
+    let mut best_sse = f64::INFINITY;
+
+    for s_i in 0..=200 {
+        let sigma = s_i as f64 * 0.005;
+        for k_i in 0..=200 {
+            let kappa = k_i as f64 * 0.0005;
+            let sse: f64 = obs
+                .iter()
+                .map(|&(n, c_obs)| {
+                    let pred = n / (1.0 + sigma * (n - 1.0) + kappa * n * (n - 1.0));
+                    let err = pred - c_obs;
+                    err * err
+                })
+                .sum();
+            if sse < best_sse {
+                best_sse = sse;
+                best_sigma = sigma;
+                best_kappa = kappa;
+            }
+        }
+    }
+    (best_sigma, best_kappa)
+}
+
+fn default_wdbx_home() -> PathBuf {
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."));
+    home.join("Library/Application Support/wdbx")
+}

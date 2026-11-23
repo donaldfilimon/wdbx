@@ -1,0 +1,165 @@
+syntax = "proto3";
+package wdbx.v1;
+
+service MemoryService {
+  rpc Health(HealthRequest) returns (HealthResponse);
+  rpc PutBlock(PutBlockRequest) returns (BlockResponse);
+  rpc ProposeWrite(ProposeWriteRequest) returns (ProposeWriteResponse);
+  rpc GetBlock(GetBlockRequest) returns (GetBlockResponse);
+  rpc DeleteBlock(DeleteBlockRequest) returns (SeqResponse);
+  rpc AddEdge(AddEdgeRequest) returns (SeqResponse);
+  rpc Retrieve(RetrieveRequest) returns (RetrieveResponse);
+  rpc SearchVectors(SearchVectorsRequest) returns (SearchVectorsResponse);
+  rpc ListCollection(ListCollectionRequest) returns (ListCollectionResponse);
+  rpc CheckAnomaly(CheckAnomalyRequest) returns (CheckAnomalyResponse);
+  rpc RewindGlobal(RewindGlobalRequest) returns (SeqResponse);
+  rpc RewindCollection(RewindCollectionRequest) returns (SeqResponse);
+  rpc Verify(VerifyRequest) returns (VerifyResponse);
+  rpc Stats(StatsRequest) returns (StatsResponse);
+  rpc CreatePatternTable(CreatePatternTableRequest) returns (PatternTableMetaResponse);
+  rpc InsertPattern(InsertPatternRequest) returns (PatternEntryResponse);
+  rpc QueryPatterns(QueryPatternsRequest) returns (QueryPatternsResponse);
+  rpc ListPatternTables(ListPatternTablesRequest) returns (ListPatternTablesResponse);
+}
+
+message HealthRequest {}
+message HealthResponse {
+  bool ok = 1;
+  uint64 head_seq = 2;
+  string active_key_id = 3;
+}
+
+message PutBlockRequest {
+  bytes draft_cbor = 1;
+}
+
+message ProposeWriteRequest {
+  bytes draft_cbor = 1;
+  bytes signals_cbor = 2;
+}
+
+message ProposeWriteResponse {
+  bytes decision_cbor = 1;
+  optional bytes block_cbor = 2;
+}
+
+message BlockResponse {
+  bytes block_cbor = 1;
+}
+
+message GetBlockRequest {
+  bytes block_id = 1;
+}
+
+message GetBlockResponse {
+  optional bytes block_cbor = 1;
+}
+
+message DeleteBlockRequest {
+  bytes block_id = 1;
+  string reason = 2;
+}
+
+message AddEdgeRequest {
+  bytes source_block = 1;
+  bytes edge_cbor = 2;
+}
+
+message SeqResponse {
+  uint64 seq = 1;
+}
+
+message RetrieveRequest {
+  bytes query_cbor = 1;
+}
+
+message RetrieveResponse {
+  bytes result_cbor = 1;
+}
+
+message SearchVectorsRequest {
+  string collection = 1;
+  string embedder_id = 2;
+  repeated float query = 3;
+  bool l2_metric = 4;
+  uint32 k = 5;
+}
+
+message SearchVectorsResponse {
+  bytes hits_cbor = 1;
+}
+
+message ListCollectionRequest {
+  string collection = 1;
+}
+
+message ListCollectionResponse {
+  bytes blocks_cbor = 1;
+}
+
+message CheckAnomalyRequest {
+  string collection = 1;
+  string embedder_id = 2;
+  repeated float query = 3;
+  uint32 sample_k = 4;
+  float k_sigma = 5;
+}
+
+message CheckAnomalyResponse {
+  bytes report_cbor = 1;
+}
+
+message RewindGlobalRequest {
+  uint64 target_seq = 1;
+  string reason = 2;
+}
+
+message RewindCollectionRequest {
+  string collection = 1;
+  uint64 target_seq = 2;
+  string reason = 3;
+}
+
+message VerifyRequest {
+  optional uint64 from_seq = 1;
+  optional uint64 to_seq = 2;
+}
+
+message VerifyResponse {
+  bytes report_cbor = 1;
+}
+
+message StatsRequest {}
+message StatsResponse {
+  bytes stats_cbor = 1;
+}
+
+message CreatePatternTableRequest {
+  bytes config_cbor = 1;
+}
+
+message PatternTableMetaResponse {
+  bytes meta_cbor = 1;
+}
+
+message InsertPatternRequest {
+  string table_name = 1;
+  bytes insert_cbor = 2;
+}
+
+message PatternEntryResponse {
+  bytes entry_cbor = 1;
+}
+
+message QueryPatternsRequest {
+  bytes query_cbor = 1;
+}
+
+message QueryPatternsResponse {
+  bytes result_cbor = 1;
+}
+
+message ListPatternTablesRequest {}
+message ListPatternTablesResponse {
+  bytes tables_cbor = 1;
+}

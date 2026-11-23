@@ -1,0 +1,20 @@
+[package]
+name = "wdbx-server"
+edition.workspace = true
+rust-version.workspace = true
+version.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[[bin]]
+name = "wdbxd"
+path = "src/main.rs"
+
+[dependencies]
+clap.workspace = true
+serde.workspace = true
+tokio.workspace = true
+tokio-stream.workspace = true
+tonic.workspace = true
+wdbx = { path = "../wdbx" }
+wdbx-proto = { path = "../wdbx-proto" }

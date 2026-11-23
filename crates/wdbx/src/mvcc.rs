@@ -1,0 +1,1388 @@
+//! MVCC Snapshot Engine, WAL + Checkpoint Replay, Global & Collection Rewind, and Verification.
+
+use crate::anomaly::{AnomalyReport, detect_l2_anomaly};
+use crate::blobs::BlobStore;
+use crate::cbor::{CANONICAL_PROFILE_ID, from_canonical_bytes, to_canonical_bytes};
+use crate::checkpoint::{load_latest_checkpoint, save_checkpoint};
+use crate::crypto::{
+    KeyCheckOutcome, KeyRecord, KeyRegistry, NodeSigner, SealedPayload, encrypt_with_new_key,
+    verify_digest_signature,
+};
+use crate::error::{Result, WdbxError};
+use crate::index::{IndexHit, Metric};
+use crate::pattern::{
+    PatternEntry, PatternExclusion, PatternInsert, PatternMatch, PatternQuery, PatternQueryResult,
+    PatternTableMeta, authorize_table, compute_exact_digest, compute_pattern_auth_id,
+};
+use crate::retrieval::{RetrievalQuery, RetrievalResult, retrieve as run_retrieve};
+use crate::schema::{
+    BlobRef, BlockDraft, BlockId, ProvEdge, Provenance, RetentionClass, SCHEMA_VERSION, WDBXBlock,
+    WalKind, WalPayload, WalRecord,
+};
+use crate::search::parallel_search;
+use crate::shard::Snapshot;
+use crate::wal::{FsyncPolicy, WalOpenReport, WalWriter, verify_wal_segments};
+use crate::write_gate::{
+    WriteGateConfig, WriteGateDecision, WriteGateSignals, evaluate_write_gate,
+};
+use arc_swap::ArcSwap;
+use rayon::prelude::*;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+#[derive(Debug, Clone)]
+pub struct DbOptions {
+    pub num_shards: usize,
+    pub fsync_policy: FsyncPolicy,
+    pub checkpoint_interval: u64,
+    pub write_gate: WriteGateConfig,
+}
+
+impl Default for DbOptions {
+    fn default() -> Self {
+        let cores = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(4);
+        Self {
+            num_shards: cores.clamp(1, 16),
+            fsync_policy: FsyncPolicy::Always,
+            checkpoint_interval: 500,
+            write_gate: WriteGateConfig::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DbStats {
+    pub head_seq: u64,
+    pub wal_head_hash: [u8; 32],
+    pub index_root_hash: [u8; 32],
+    pub num_shards: usize,
+    pub total_blocks: usize,
+    pub total_vectors: usize,
+    pub collections: BTreeMap<String, usize>,
+    #[serde(default)]
+    pub pattern_tables: BTreeMap<String, usize>,
+    pub active_key_id: String,
+    pub truncated_tail_bytes: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerifyIssue {
+    pub seq: u64,
+    pub block_id: Option<BlockId>,
+    pub detail: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VerifyReport {
+    pub ok: bool,
+    pub wal_records_checked: usize,
+    pub blocks_checked: usize,
+    pub index_root_hash: [u8; 32],
+    pub issues: Vec<VerifyIssue>,
+}
+
+struct WriterState {
+    wal: WalWriter,
+    keys: KeyRegistry,
+    records: Vec<WalRecord>,
+    encrypted_keys: BTreeMap<BlockId, [u8; 32]>,
+    records_since_ckpt: u64,
+}
+
+pub struct Db {
+    dir: PathBuf,
+    options: DbOptions,
+    current: ArcSwap<Snapshot>,
+    writer: Mutex<WriterState>,
+    blobs: BlobStore,
+    open_report: WalOpenReport,
+}
+
+impl Db {
+    pub fn open(dir: impl AsRef<Path>, options: DbOptions) -> Result<Self> {
+        let dir = dir.as_ref().to_path_buf();
+        std::fs::create_dir_all(&dir)?;
+        let wal_dir = dir.join("wal");
+        let ckpt_dir = dir.join("checkpoints");
+        let keys_path = dir.join("keys.cbor");
+        let blobs = BlobStore::open(dir.join("blobs"))?;
+
+        let now_ms = current_unix_ms();
+        let keys = KeyRegistry::load_or_create(&keys_path, now_ms)?;
+        let (wal, records, open_report) = WalWriter::open(&wal_dir, options.fsync_policy)?;
+
+        // Load latest valid checkpoint if applicable, else rebuild from genesis.
+        let mut snap = Snapshot::empty(options.num_shards);
+        let mut start_seq = 0u64;
+
+        let has_global_revert_after_ckpt = |ckpt_seq: u64| -> bool {
+            records
+                .iter()
+                .any(|r| r.seq > ckpt_seq && r.kind == WalKind::RevertGlobal)
+        };
+
+        if let Some(ckpt) = load_latest_checkpoint(&ckpt_dir)?
+            && ckpt.seq <= wal.head_seq
+            && !has_global_revert_after_ckpt(ckpt.seq)
+        {
+            for blk in ckpt.blocks {
+                snap.apply_put(blk)?;
+            }
+            for tbl in ckpt.pattern_tables {
+                snap.restore_pattern_table(tbl);
+            }
+            snap.seq = ckpt.seq;
+            snap.wal_head_hash = ckpt.wal_head_hash;
+            start_seq = ckpt.seq;
+        }
+
+        let mut keys_mut = keys;
+        for rec in &records {
+            if rec.seq <= start_seq {
+                if rec.kind == WalKind::KeyEvent
+                    && let Ok(WalPayload::KeyEvent { record }) =
+                        from_canonical_bytes::<WalPayload>(&rec.payload_bytes)
+                {
+                    keys_mut.register_external_key(record);
+                }
+                continue;
+            }
+            apply_wal_record_to_snapshot(
+                &mut snap,
+                rec,
+                &records,
+                &mut keys_mut,
+                options.num_shards,
+            )?;
+        }
+
+        Ok(Self {
+            dir,
+            options,
+            current: ArcSwap::from_pointee(snap),
+            writer: Mutex::new(WriterState {
+                wal,
+                keys: keys_mut,
+                records,
+                encrypted_keys: BTreeMap::new(),
+                records_since_ckpt: 0,
+            }),
+            blobs,
+            open_report,
+        })
+    }
+
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    pub fn open_report(&self) -> &WalOpenReport {
+        &self.open_report
+    }
+
+    /// Lock-free MVCC snapshot read.
+    pub fn snapshot(&self) -> Arc<Snapshot> {
+        self.current.load_full()
+    }
+
+    pub fn blobs(&self) -> &BlobStore {
+        &self.blobs
+    }
+
+    pub fn put_blob(&self, media_type: &str, data: &[u8]) -> Result<BlobRef> {
+        self.blobs.put(media_type, data)
+    }
+
+    pub fn propose_write(
+        &self,
+        draft: BlockDraft,
+        signals: &WriteGateSignals,
+    ) -> Result<(WriteGateDecision, Option<WDBXBlock>)> {
+        let decision = evaluate_write_gate(&self.options.write_gate, signals);
+        if !decision.accepted {
+            return Ok((decision, None));
+        }
+        let blk = self.put_block(draft)?;
+        Ok((decision, Some(blk)))
+    }
+
+    pub fn put_block(&self, draft: BlockDraft) -> Result<WDBXBlock> {
+        let mut st = self.writer.lock().unwrap();
+        let signer = st.keys.active_signer().clone();
+        self.put_block_locked(&mut st, draft, &signer)
+    }
+
+    pub fn put_blocks_batch(&self, drafts: Vec<BlockDraft>) -> Result<Vec<WDBXBlock>> {
+        if drafts.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut st = self.writer.lock().unwrap();
+        let signer = st.keys.active_signer().clone();
+        let base_seq = st.wal.head_seq;
+
+        struct PreparedDraft {
+            draft: BlockDraft,
+            sorted_parents: Vec<BlockId>,
+            ekey: Option<[u8; 32]>,
+        }
+        struct BuiltBatchItem {
+            blk: WDBXBlock,
+            ekey: Option<[u8; 32]>,
+            wal_entry: (i64, WalKind, Vec<u8>),
+        }
+
+        let mut prepared = Vec::with_capacity(drafts.len());
+        for mut draft in drafts {
+            let mut sorted_parents = draft.parent_hashes.clone();
+            sorted_parents.sort_unstable();
+            let ekey = if draft.retention == RetentionClass::Encrypted {
+                let (key, sealed): ([u8; 32], SealedPayload) =
+                    encrypt_with_new_key(draft.text.as_bytes())?;
+                let sealed_bytes = to_canonical_bytes(&sealed)?;
+                let blob_ref = self
+                    .blobs
+                    .put("application/wdbx-sealed-cbor", &sealed_bytes)?;
+                draft.observation_refs.push(blob_ref);
+                draft.text = "[ENCRYPTED]".into();
+                Some(key)
+            } else {
+                None
+            };
+            prepared.push(PreparedDraft {
+                draft,
+                sorted_parents,
+                ekey,
+            });
+        }
+
+        let build_item = |(idx, item): (usize, PreparedDraft)| -> Result<BuiltBatchItem> {
+            let seq = base_seq + idx as u64 + 1;
+            let blk = build_signed_block(seq, item.draft, item.sorted_parents, &signer)?;
+            let payload = WalPayload::PutBlock(Box::new(blk.clone()));
+            let bytes = to_canonical_bytes(&payload)?;
+            let ts = blk.created_at_utc_ms;
+            Ok(BuiltBatchItem {
+                blk,
+                ekey: item.ekey,
+                wal_entry: (ts, WalKind::PutBlock, bytes),
+            })
+        };
+
+        let built: Vec<BuiltBatchItem> = if prepared.len() >= 64 {
+            prepared
+                .into_par_iter()
+                .enumerate()
+                .map(build_item)
+                .collect::<Result<Vec<_>>>()?
+        } else {
+            prepared
+                .into_iter()
+                .enumerate()
+                .map(build_item)
+                .collect::<Result<Vec<_>>>()?
+        };
+
+        let mut blocks = Vec::with_capacity(built.len());
+        let mut ekeys = Vec::new();
+        let mut wal_entries = Vec::with_capacity(built.len());
+        for item in built {
+            if let Some(k) = item.ekey {
+                ekeys.push((item.blk.block_id, k));
+            }
+            blocks.push(item.blk);
+            wal_entries.push(item.wal_entry);
+        }
+
+        let recs = st.wal.append_batch(wal_entries)?;
+        let last_rec = recs.last().expect("non-empty batch produces records");
+
+        let mut next = (*self.current.load_full()).clone();
+        for blk in &blocks {
+            next.apply_put(blk.clone())?;
+        }
+        next.seq = last_rec.seq;
+        next.wal_head_hash = last_rec.hash;
+
+        for (id, k) in ekeys {
+            st.encrypted_keys.insert(id, k);
+        }
+        st.records.extend(recs);
+        st.records_since_ckpt += blocks.len() as u64;
+        self.current.store(Arc::new(next));
+        self.maybe_checkpoint_locked(&mut st)?;
+        Ok(blocks)
+    }
+
+    /// Test/benchmark helper allowing signing with an explicit signer (e.g., compromised/revoked key).
+    pub fn put_block_signed_with(
+        &self,
+        draft: BlockDraft,
+        signer: &NodeSigner,
+    ) -> Result<WDBXBlock> {
+        let mut st = self.writer.lock().unwrap();
+        self.put_block_locked(&mut st, draft, signer)
+    }
+
+    pub fn register_external_key(&self, record: KeyRecord) -> Result<()> {
+        let mut st = self.writer.lock().unwrap();
+        let now_ms = current_unix_ms();
+        let payload = WalPayload::KeyEvent {
+            record: record.clone(),
+        };
+        let bytes = to_canonical_bytes(&payload)?;
+        let rec = st.wal.append(now_ms, WalKind::KeyEvent, bytes)?;
+        st.keys.register_external_key(record);
+        st.keys.save(&self.dir.join("keys.cbor"))?;
+        st.records.push(rec);
+        Ok(())
+    }
+
+    pub fn rotate_key(&self, now_ms: i64, reason: Option<String>) -> Result<KeyRecord> {
+        let mut st = self.writer.lock().unwrap();
+        let new_rec = st.keys.rotate(now_ms, reason);
+        let payload = WalPayload::KeyEvent {
+            record: new_rec.clone(),
+        };
+        let bytes = to_canonical_bytes(&payload)?;
+        let rec = st.wal.append(now_ms, WalKind::KeyEvent, bytes)?;
+        st.keys.save(&self.dir.join("keys.cbor"))?;
+        st.records.push(rec);
+        Ok(new_rec)
+    }
+
+    pub fn revoke_key(
+        &self,
+        key_id: &str,
+        now_ms: i64,
+        compromised: bool,
+        reason: String,
+    ) -> Result<()> {
+        let mut st = self.writer.lock().unwrap();
+        st.keys.revoke(key_id, now_ms, compromised, reason)?;
+        let rec_clone = st
+            .keys
+            .get(key_id)
+            .ok_or_else(|| WdbxError::KeyError(format!("missing key {key_id}")))?
+            .clone();
+        let payload = WalPayload::KeyEvent { record: rec_clone };
+        let bytes = to_canonical_bytes(&payload)?;
+        let rec = st.wal.append(now_ms, WalKind::KeyEvent, bytes)?;
+        st.keys.save(&self.dir.join("keys.cbor"))?;
+        st.records.push(rec);
+        Ok(())
+    }
+
+    fn put_block_locked(
+        &self,
+        st: &mut WriterState,
+        mut draft: BlockDraft,
+        signer: &NodeSigner,
+    ) -> Result<WDBXBlock> {
+        let seq = st.wal.head_seq + 1;
+        let mut sorted_parents = draft.parent_hashes.clone();
+        sorted_parents.sort_unstable();
+
+        // If RetentionClass::Encrypted, seal plaintext into a content-addressed blob and store sealed ref.
+        if draft.retention == RetentionClass::Encrypted {
+            let (ekey, sealed): ([u8; 32], SealedPayload) =
+                encrypt_with_new_key(draft.text.as_bytes())?;
+            let sealed_bytes = to_canonical_bytes(&sealed)?;
+            let blob_ref = self
+                .blobs
+                .put("application/wdbx-sealed-cbor", &sealed_bytes)?;
+            draft.observation_refs.push(blob_ref);
+            draft.text = "[ENCRYPTED]".into();
+            let blk = build_signed_block(seq, draft, sorted_parents, signer)?;
+            st.encrypted_keys.insert(blk.block_id, ekey);
+            return self.commit_put_locked(st, blk);
+        }
+
+        let blk = build_signed_block(seq, draft, sorted_parents, signer)?;
+        self.commit_put_locked(st, blk)
+    }
+
+    fn commit_put_locked(&self, st: &mut WriterState, blk: WDBXBlock) -> Result<WDBXBlock> {
+        let payload = WalPayload::PutBlock(Box::new(blk.clone()));
+        let bytes = to_canonical_bytes(&payload)?;
+        let rec = st
+            .wal
+            .append(blk.created_at_utc_ms, WalKind::PutBlock, bytes)?;
+
+        let mut next = (*self.current.load_full()).clone();
+        next.apply_put(blk.clone())?;
+        next.seq = rec.seq;
+        next.wal_head_hash = rec.hash;
+
+        st.records.push(rec);
+        st.records_since_ckpt += 1;
+        self.current.store(Arc::new(next));
+        self.maybe_checkpoint_locked(st)?;
+        Ok(blk)
+    }
+
+    pub fn decrypt_block_text(&self, blk: &WDBXBlock) -> Result<String> {
+        if blk.retention != RetentionClass::Encrypted {
+            return Ok(blk.text.clone());
+        }
+        let st = self.writer.lock().unwrap();
+        let key = st.encrypted_keys.get(&blk.block_id).ok_or_else(|| {
+            WdbxError::Crypto("encryption key destroyed or unavailable in memory".into())
+        })?;
+        let sealed_ref = blk
+            .observation_refs
+            .iter()
+            .rev()
+            .find(|r| r.media_type == "application/wdbx-sealed-cbor")
+            .ok_or_else(|| WdbxError::NotFound("sealed payload blob ref missing".into()))?;
+        let bytes = self.blobs.get_verified(&sealed_ref.sha256)?;
+        let sealed: SealedPayload = from_canonical_bytes(&bytes)?;
+        let plain = crate::crypto::decrypt_with_key(key, &sealed)?;
+        String::from_utf8(plain).map_err(|e| WdbxError::Crypto(e.to_string()))
+    }
+
+    pub fn crypto_erase(&self, block_id: BlockId, reason: String) -> Result<WDBXBlock> {
+        let mut st = self.writer.lock().unwrap();
+        st.encrypted_keys.remove(&block_id);
+        let snap = self.current.load_full();
+        let orig = snap
+            .get(&block_id)
+            .ok_or_else(|| WdbxError::NotFound(hex::encode(block_id)))?
+            .clone();
+        let now_ms = current_unix_ms();
+
+        let del_payload = WalPayload::Tombstone {
+            block_id,
+            reason: reason.clone(),
+            ts_ms: now_ms,
+        };
+        let del_bytes = to_canonical_bytes(&del_payload)?;
+        let rec = st.wal.append(now_ms, WalKind::Tombstone, del_bytes)?;
+        let mut next = (*snap).clone();
+        next.apply_delete(&block_id);
+        next.seq = rec.seq;
+        next.wal_head_hash = rec.hash;
+        st.records.push(rec);
+        self.current.store(Arc::new(next));
+
+        let mut tomb_draft =
+            BlockDraft::simple(&orig.collection, format!("[TOMBSTONE: {reason}]"), now_ms);
+        tomb_draft.retention = RetentionClass::Tombstone;
+        tomb_draft.parent_hashes = vec![block_id];
+        tomb_draft.edges = vec![ProvEdge {
+            kind: crate::schema::ProvEdgeKind::Redacts,
+            target: block_id,
+            note: reason,
+            created_at_ms: now_ms,
+        }];
+        let signer = st.keys.active_signer().clone();
+        self.put_block_locked(&mut st, tomb_draft, &signer)
+    }
+
+    pub fn delete_block(&self, block_id: BlockId, reason: impl Into<String>) -> Result<u64> {
+        let mut st = self.writer.lock().unwrap();
+        let now_ms = current_unix_ms();
+        let payload = WalPayload::DeleteBlock {
+            block_id,
+            reason: reason.into(),
+            ts_ms: now_ms,
+        };
+        let bytes = to_canonical_bytes(&payload)?;
+        let rec = st.wal.append(now_ms, WalKind::DeleteBlock, bytes)?;
+
+        let mut next = (*self.current.load_full()).clone();
+        next.apply_delete(&block_id);
+        next.seq = rec.seq;
+        next.wal_head_hash = rec.hash;
+        let seq = rec.seq;
+        st.records.push(rec);
+        st.records_since_ckpt += 1;
+        self.current.store(Arc::new(next));
+        self.maybe_checkpoint_locked(&mut st)?;
+        Ok(seq)
+    }
+
+    pub fn add_edge(&self, source_block: BlockId, edge: ProvEdge) -> Result<u64> {
+        let mut st = self.writer.lock().unwrap();
+        if self.current.load().get(&source_block).is_none() {
+            return Err(WdbxError::NotFound(hex::encode(source_block)));
+        }
+        let now_ms = edge.created_at_ms;
+        let payload = WalPayload::EdgeUpdate {
+            source_block,
+            edge: edge.clone(),
+        };
+        let bytes = to_canonical_bytes(&payload)?;
+        let rec = st.wal.append(now_ms, WalKind::EdgeUpdate, bytes)?;
+
+        let mut next = (*self.current.load_full()).clone();
+        next.apply_edge(&source_block, edge);
+        next.seq = rec.seq;
+        next.wal_head_hash = rec.hash;
+        let seq = rec.seq;
+        st.records.push(rec);
+        st.records_since_ckpt += 1;
+        self.current.store(Arc::new(next));
+        self.maybe_checkpoint_locked(&mut st)?;
+        Ok(seq)
+    }
+
+    pub fn create_pattern_table(
+        &self,
+        config: crate::pattern::PatternTableConfig,
+    ) -> Result<PatternTableMeta> {
+        if config.name.trim().is_empty() {
+            return Err(WdbxError::InvalidArgument(
+                "pattern table name must be non-empty".into(),
+            ));
+        }
+        if config.capacity == 0 {
+            return Err(WdbxError::InvalidArgument(
+                "pattern table capacity must be > 0".into(),
+            ));
+        }
+        if config.scope.purpose.trim().is_empty() {
+            return Err(WdbxError::InvalidArgument(
+                "pattern scope purpose must be non-empty".into(),
+            ));
+        }
+
+        let mut st = self.writer.lock().unwrap();
+        if self
+            .current
+            .load()
+            .pattern_tables
+            .contains_key(&config.name)
+        {
+            return Err(WdbxError::DuplicateTable(config.name));
+        }
+
+        let seq = st.wal.head_seq + 1;
+        let now_ms = current_unix_ms();
+        let signer = st.keys.active_signer().clone();
+        let digest = PatternTableMeta::commitment_digest(&config, seq, now_ms)?;
+        let sig = signer.sign_digest(&digest).to_vec();
+        let meta = PatternTableMeta {
+            config,
+            created_at_ms: now_ms,
+            seq,
+            signer_key_id: signer.key_id,
+            signature: sig,
+        };
+
+        let payload = WalPayload::CreatePatternTable(meta.clone());
+        let bytes = to_canonical_bytes(&payload)?;
+        let rec = st.wal.append(now_ms, WalKind::CreatePatternTable, bytes)?;
+
+        let mut next = (*self.current.load_full()).clone();
+        next.apply_create_pattern_table(meta.clone())?;
+        next.seq = rec.seq;
+        next.wal_head_hash = rec.hash;
+
+        st.records.push(rec);
+        st.records_since_ckpt += 1;
+        self.current.store(Arc::new(next));
+        self.maybe_checkpoint_locked(&mut st)?;
+        Ok(meta)
+    }
+
+    pub fn insert_pattern(&self, table_name: &str, input: PatternInsert) -> Result<PatternEntry> {
+        input.sample.validate()?;
+        let exact_digest = compute_exact_digest(&input.sample)?;
+
+        let mut st = self.writer.lock().unwrap();
+        let snap = self.current.load_full();
+        let table = snap
+            .pattern_tables
+            .get(table_name)
+            .ok_or_else(|| WdbxError::NotFound(format!("pattern table {table_name}")))?;
+
+        if table.exact_digests.contains(&exact_digest) {
+            return Err(WdbxError::DuplicatePattern(table_name.to_owned()));
+        }
+        if table.entries.len() >= table.meta.config.capacity {
+            return Err(WdbxError::TableCapacityExceeded {
+                table: table_name.to_owned(),
+                capacity: table.meta.config.capacity,
+            });
+        }
+
+        let pattern_id = compute_pattern_auth_id(table.meta.config.class, &input.sample);
+        let seq = st.wal.head_seq + 1;
+        let entry_id = PatternEntry::commitment_digest(
+            &pattern_id,
+            &exact_digest,
+            seq,
+            input.created_at_ms,
+            &input.source,
+            &input.linked_block_id,
+        )?;
+        let signer = st.keys.active_signer().clone();
+        let sig = signer.sign_digest(&entry_id).to_vec();
+
+        let entry = PatternEntry {
+            entry_id,
+            pattern_id,
+            exact_digest,
+            sample: input.sample,
+            created_at_ms: input.created_at_ms,
+            seq,
+            source: input.source,
+            linked_block_id: input.linked_block_id,
+            signer_key_id: signer.key_id,
+            signature: sig,
+        };
+
+        let payload = WalPayload::InsertPattern {
+            table_name: table_name.to_owned(),
+            entry: entry.clone(),
+        };
+        let bytes = to_canonical_bytes(&payload)?;
+        let rec = st
+            .wal
+            .append(entry.created_at_ms, WalKind::InsertPattern, bytes)?;
+
+        let mut next = (*snap).clone();
+        next.apply_insert_pattern(table_name, entry.clone())?;
+        next.seq = rec.seq;
+        next.wal_head_hash = rec.hash;
+
+        st.records.push(rec);
+        st.records_since_ckpt += 1;
+        self.current.store(Arc::new(next));
+        self.maybe_checkpoint_locked(&mut st)?;
+        Ok(entry)
+    }
+
+    pub fn query_patterns(&self, query: &PatternQuery) -> Result<PatternQueryResult> {
+        if let Some(sample) = &query.sample {
+            sample.validate()?;
+        }
+        let target_digest = query
+            .sample
+            .as_ref()
+            .map(compute_exact_digest)
+            .transpose()?;
+
+        let snap = self.snapshot();
+        let mut tables_to_scan = Vec::new();
+        if let Some(name) = &query.table_name {
+            let tbl = snap
+                .pattern_tables
+                .get(name)
+                .ok_or_else(|| WdbxError::NotFound(format!("pattern table {name}")))?;
+            tables_to_scan.push(tbl);
+        } else {
+            tables_to_scan.extend(snap.pattern_tables.values());
+        }
+
+        let mut matches = Vec::new();
+        let mut excluded = Vec::new();
+
+        for tbl in tables_to_scan {
+            if let Err((reason, detail)) = authorize_table(&tbl.meta.config.scope, query) {
+                if query.strict_scope && query.table_name.is_some() {
+                    return Err(WdbxError::ScopeDenied(detail));
+                }
+                excluded.push(PatternExclusion {
+                    table_name: tbl.meta.config.name.clone(),
+                    reason,
+                    detail,
+                });
+                continue;
+            }
+
+            let target_pid = query.pattern_id.clone().or_else(|| {
+                query
+                    .sample
+                    .as_ref()
+                    .map(|s| compute_pattern_auth_id(tbl.meta.config.class, s))
+            });
+
+            for entry in &tbl.entries {
+                let (matched, exact_match) = match (&target_pid, &target_digest) {
+                    (None, None) => (true, false),
+                    (_, Some(dig)) if *dig == entry.exact_digest => (true, true),
+                    (Some(pid), _) if pid == &entry.pattern_id => (true, false),
+                    _ => (false, false),
+                };
+                if matched {
+                    matches.push(PatternMatch {
+                        table_name: tbl.meta.config.name.clone(),
+                        table_class: tbl.meta.config.class,
+                        entry: entry.clone(),
+                        exact_match,
+                    });
+                }
+            }
+        }
+
+        Ok(PatternQueryResult {
+            matches,
+            excluded,
+            index_root_hash: snap.index_root_hash(),
+        })
+    }
+
+    pub fn list_pattern_tables(&self) -> Vec<PatternTableMeta> {
+        self.snapshot()
+            .pattern_tables
+            .values()
+            .map(|t| t.meta.clone())
+            .collect()
+    }
+
+    pub fn get(&self, block_id: &BlockId) -> Option<WDBXBlock> {
+        self.current.load().get(block_id).cloned()
+    }
+
+    pub fn search_vectors(
+        &self,
+        collection: &str,
+        embedder_id: &str,
+        query: &[f32],
+        metric: Metric,
+        k: usize,
+    ) -> Result<Vec<IndexHit>> {
+        let snap = self.snapshot();
+        parallel_search(&snap, collection, embedder_id, query, metric, k)
+    }
+
+    pub fn retrieve(&self, query: &RetrievalQuery) -> Result<RetrievalResult> {
+        let snap = self.snapshot();
+        let keys = {
+            let st = self.writer.lock().unwrap();
+            st.keys.clone()
+        };
+        run_retrieve(&snap, &keys, query)
+    }
+
+    pub fn detect_anomaly(
+        &self,
+        collection: &str,
+        embedder_id: &str,
+        query: &[f32],
+        sample_k: usize,
+        k_sigma: f32,
+    ) -> Result<AnomalyReport> {
+        let snap = self.snapshot();
+        detect_l2_anomaly(&snap, collection, embedder_id, query, sample_k, k_sigma)
+    }
+
+    /// Read-only historical replay up to `target_seq`.
+    pub fn at(&self, target_seq: u64) -> Result<Snapshot> {
+        let st = self.writer.lock().unwrap();
+        let head = st.wal.head_seq;
+        if target_seq > head {
+            return Err(WdbxError::InvalidRewind {
+                requested: target_seq,
+                head,
+            });
+        }
+        replay_up_to(&st.records, target_seq, self.options.num_shards)
+    }
+
+    /// Append-only global rewind: appends a signed `RevertGlobal` WAL record; never truncates history.
+    pub fn rewind_to(&self, target_seq: u64, reason: impl Into<String>) -> Result<u64> {
+        let mut st = self.writer.lock().unwrap();
+        let head = st.wal.head_seq;
+        if target_seq > head {
+            return Err(WdbxError::InvalidRewind {
+                requested: target_seq,
+                head,
+            });
+        }
+        let reason = reason.into();
+        let now_ms = current_unix_ms();
+        let signer = st.keys.active_signer().clone();
+        let sig_digest: [u8; 32] = Sha256::digest(to_canonical_bytes(&(
+            "revert_global",
+            target_seq,
+            &reason,
+            now_ms,
+        ))?)
+        .into();
+        let sig = signer.sign_digest(&sig_digest).to_vec();
+
+        let payload = WalPayload::RevertGlobal {
+            target_seq,
+            reason,
+            ts_ms: now_ms,
+            signer_key_id: signer.key_id,
+            signature: sig,
+        };
+        let bytes = to_canonical_bytes(&payload)?;
+        let rec = st.wal.append(now_ms, WalKind::RevertGlobal, bytes)?;
+
+        let mut next = replay_up_to(&st.records, target_seq, self.options.num_shards)?;
+        next.seq = rec.seq;
+        next.wal_head_hash = rec.hash;
+        let new_seq = rec.seq;
+        st.records.push(rec);
+        self.current.store(Arc::new(next));
+        Ok(new_seq)
+    }
+
+    /// Append-only collection-scoped rewind: restores ONLY `collection` to its state at `target_seq`,
+    /// preserving `abi.audit` and every other collection.
+    pub fn rewind_collection(
+        &self,
+        collection: impl Into<String>,
+        target_seq: u64,
+        reason: impl Into<String>,
+    ) -> Result<u64> {
+        let collection = collection.into();
+        let mut st = self.writer.lock().unwrap();
+        let head = st.wal.head_seq;
+        if target_seq > head {
+            return Err(WdbxError::InvalidRewind {
+                requested: target_seq,
+                head,
+            });
+        }
+        let reason = reason.into();
+        let now_ms = current_unix_ms();
+        let signer = st.keys.active_signer().clone();
+        let sig_digest: [u8; 32] = Sha256::digest(to_canonical_bytes(&(
+            "revert_collection",
+            &collection,
+            target_seq,
+            &reason,
+            now_ms,
+        ))?)
+        .into();
+        let sig = signer.sign_digest(&sig_digest).to_vec();
+
+        let payload = WalPayload::RevertCollection {
+            collection: collection.clone(),
+            target_seq,
+            reason,
+            ts_ms: now_ms,
+            signer_key_id: signer.key_id,
+            signature: sig,
+        };
+        let bytes = to_canonical_bytes(&payload)?;
+        let rec = st.wal.append(now_ms, WalKind::RevertCollection, bytes)?;
+
+        let mut next = (*self.current.load_full()).clone();
+        apply_collection_revert(
+            &mut next,
+            &st.records,
+            &collection,
+            target_seq,
+            self.options.num_shards,
+        )?;
+        next.seq = rec.seq;
+        next.wal_head_hash = rec.hash;
+        let new_seq = rec.seq;
+        st.records.push(rec);
+        self.current.store(Arc::new(next));
+        Ok(new_seq)
+    }
+
+    /// Verifies WAL segments on disk, Canonical CBOR block commitments, sorted parent hashes,
+    /// Ed25519 signatures, key status at creation time, and snapshot index consistency.
+    pub fn verify(&self, range: Option<(u64, u64)>) -> Result<VerifyReport> {
+        let mut issues = Vec::new();
+        let wal_dir = self.dir.join("wal");
+
+        let wal_records_checked = match verify_wal_segments(&wal_dir)? {
+            Ok(cnt) => cnt,
+            Err(issue) => {
+                issues.push(VerifyIssue {
+                    seq: issue.seq.unwrap_or(0),
+                    block_id: None,
+                    detail: format!(
+                        "WAL integrity failure at {}: {}",
+                        issue.offset, issue.detail
+                    ),
+                });
+                0
+            }
+        };
+
+        let st = self.writer.lock().unwrap();
+        let mut blocks_checked = 0usize;
+        let mut table_classes = BTreeMap::new();
+        for rec in &st.records {
+            if rec.kind == WalKind::CreatePatternTable
+                && let Ok(WalPayload::CreatePatternTable(meta)) =
+                    from_canonical_bytes::<WalPayload>(&rec.payload_bytes)
+            {
+                table_classes.insert(meta.config.name, meta.config.class);
+            }
+        }
+        for rec in &st.records {
+            if let Some((from, to)) = range
+                && (rec.seq < from || rec.seq > to)
+            {
+                continue;
+            }
+            if rec.kind == WalKind::PutBlock {
+                match from_canonical_bytes::<WalPayload>(&rec.payload_bytes) {
+                    Ok(WalPayload::PutBlock(blk)) => {
+                        blocks_checked += 1;
+                        if let Err(e) = blk.verify_digest() {
+                            issues.push(VerifyIssue {
+                                seq: rec.seq,
+                                block_id: Some(blk.block_id),
+                                detail: e.to_string(),
+                            });
+                            continue;
+                        }
+                        match blk.signature_array() {
+                            Ok(sig) => {
+                                match st.keys.check_key_at(
+                                    &blk.provenance.signer_key_id,
+                                    blk.created_at_utc_ms,
+                                ) {
+                                    KeyCheckOutcome::Valid => {
+                                        if let Err(e) = st.keys.verify_block_signature(
+                                            &blk.provenance.signer_key_id,
+                                            blk.created_at_utc_ms,
+                                            &blk.provenance.payload_hash,
+                                            &sig,
+                                        ) {
+                                            issues.push(VerifyIssue {
+                                                seq: rec.seq,
+                                                block_id: Some(blk.block_id),
+                                                detail: e.to_string(),
+                                            });
+                                        }
+                                    }
+                                    other => {
+                                        issues.push(VerifyIssue {
+                                            seq: rec.seq,
+                                            block_id: Some(blk.block_id),
+                                            detail: format!(
+                                                "key {} check failed: {other:?}",
+                                                blk.provenance.signer_key_id
+                                            ),
+                                        });
+                                    }
+                                }
+                            }
+                            Err(e) => {
+                                issues.push(VerifyIssue {
+                                    seq: rec.seq,
+                                    block_id: Some(blk.block_id),
+                                    detail: e.to_string(),
+                                });
+                            }
+                        }
+                    }
+                    Ok(_) => {}
+                    Err(e) => {
+                        issues.push(VerifyIssue {
+                            seq: rec.seq,
+                            block_id: None,
+                            detail: format!("failed to decode PutBlock payload: {e}"),
+                        });
+                    }
+                }
+            } else if rec.kind == WalKind::RevertGlobal
+                && let Ok(WalPayload::RevertGlobal {
+                    target_seq,
+                    reason,
+                    ts_ms,
+                    signer_key_id,
+                    signature,
+                }) = from_canonical_bytes::<WalPayload>(&rec.payload_bytes)
+            {
+                let sig_digest: [u8; 32] = Sha256::digest(to_canonical_bytes(&(
+                    "revert_global",
+                    target_seq,
+                    &reason,
+                    ts_ms,
+                ))?)
+                .into();
+                if let (Some(krec), Ok(sig_arr)) = (
+                    st.keys.get(&signer_key_id),
+                    <[u8; 64]>::try_from(signature.as_slice()),
+                ) {
+                    if let Err(e) = verify_digest_signature(&krec.public_key, &sig_digest, &sig_arr)
+                    {
+                        issues.push(VerifyIssue {
+                            seq: rec.seq,
+                            block_id: None,
+                            detail: format!("invalid RevertGlobal signature: {e}"),
+                        });
+                    }
+                } else {
+                    issues.push(VerifyIssue {
+                        seq: rec.seq,
+                        block_id: None,
+                        detail: "RevertGlobal missing signer key or malformed signature".into(),
+                    });
+                }
+            } else if rec.kind == WalKind::CreatePatternTable {
+                match from_canonical_bytes::<WalPayload>(&rec.payload_bytes) {
+                    Ok(WalPayload::CreatePatternTable(meta)) => {
+                        match PatternTableMeta::commitment_digest(
+                            &meta.config,
+                            meta.seq,
+                            meta.created_at_ms,
+                        ) {
+                            Ok(digest) => {
+                                if let Ok(sig_arr) = <[u8; 64]>::try_from(meta.signature.as_slice())
+                                {
+                                    if let Err(e) = st.keys.verify_block_signature(
+                                        &meta.signer_key_id,
+                                        meta.created_at_ms,
+                                        &digest,
+                                        &sig_arr,
+                                    ) {
+                                        issues.push(VerifyIssue {
+                                            seq: rec.seq,
+                                            block_id: None,
+                                            detail: format!(
+                                                "CreatePatternTable signature invalid: {e}"
+                                            ),
+                                        });
+                                    }
+                                } else {
+                                    issues.push(VerifyIssue {
+                                        seq: rec.seq,
+                                        block_id: None,
+                                        detail: "CreatePatternTable malformed signature".into(),
+                                    });
+                                }
+                            }
+                            Err(e) => {
+                                issues.push(VerifyIssue {
+                                    seq: rec.seq,
+                                    block_id: None,
+                                    detail: format!("CreatePatternTable digest failed: {e}"),
+                                });
+                            }
+                        }
+                    }
+                    Ok(_) => {}
+                    Err(e) => {
+                        issues.push(VerifyIssue {
+                            seq: rec.seq,
+                            block_id: None,
+                            detail: format!("failed to decode CreatePatternTable payload: {e}"),
+                        });
+                    }
+                }
+            } else if rec.kind == WalKind::InsertPattern {
+                match from_canonical_bytes::<WalPayload>(&rec.payload_bytes) {
+                    Ok(WalPayload::InsertPattern { table_name, entry }) => {
+                        match compute_exact_digest(&entry.sample) {
+                            Ok(actual_exact) => {
+                                if actual_exact != entry.exact_digest {
+                                    issues.push(VerifyIssue {
+                                        seq: rec.seq,
+                                        block_id: Some(entry.entry_id),
+                                        detail: "InsertPattern exact_digest mismatch".into(),
+                                    });
+                                }
+                            }
+                            Err(e) => {
+                                issues.push(VerifyIssue {
+                                    seq: rec.seq,
+                                    block_id: Some(entry.entry_id),
+                                    detail: format!("InsertPattern invalid sample: {e}"),
+                                });
+                            }
+                        }
+                        if let Some(&class) = table_classes.get(&table_name) {
+                            let expected_pid = compute_pattern_auth_id(class, &entry.sample);
+                            if expected_pid != entry.pattern_id {
+                                issues.push(VerifyIssue {
+                                    seq: rec.seq,
+                                    block_id: Some(entry.entry_id),
+                                    detail: format!(
+                                        "InsertPattern pattern_id mismatch: expected {expected_pid}, found {}",
+                                        entry.pattern_id
+                                    ),
+                                });
+                            }
+                        }
+                        match PatternEntry::commitment_digest(
+                            &entry.pattern_id,
+                            &entry.exact_digest,
+                            entry.seq,
+                            entry.created_at_ms,
+                            &entry.source,
+                            &entry.linked_block_id,
+                        ) {
+                            Ok(digest) => {
+                                if digest != entry.entry_id {
+                                    issues.push(VerifyIssue {
+                                        seq: rec.seq,
+                                        block_id: Some(entry.entry_id),
+                                        detail: "InsertPattern entry_id commitment mismatch".into(),
+                                    });
+                                } else if let Ok(sig_arr) =
+                                    <[u8; 64]>::try_from(entry.signature.as_slice())
+                                {
+                                    if let Err(e) = st.keys.verify_block_signature(
+                                        &entry.signer_key_id,
+                                        entry.created_at_ms,
+                                        &digest,
+                                        &sig_arr,
+                                    ) {
+                                        issues.push(VerifyIssue {
+                                            seq: rec.seq,
+                                            block_id: Some(entry.entry_id),
+                                            detail: format!("InsertPattern signature invalid: {e}"),
+                                        });
+                                    }
+                                } else {
+                                    issues.push(VerifyIssue {
+                                        seq: rec.seq,
+                                        block_id: Some(entry.entry_id),
+                                        detail: "InsertPattern malformed signature".into(),
+                                    });
+                                }
+                            }
+                            Err(e) => {
+                                issues.push(VerifyIssue {
+                                    seq: rec.seq,
+                                    block_id: Some(entry.entry_id),
+                                    detail: format!("InsertPattern digest failed: {e}"),
+                                });
+                            }
+                        }
+                    }
+                    Ok(_) => {}
+                    Err(e) => {
+                        issues.push(VerifyIssue {
+                            seq: rec.seq,
+                            block_id: None,
+                            detail: format!("failed to decode InsertPattern payload: {e}"),
+                        });
+                    }
+                }
+            }
+        }
+
+        let snap = self.snapshot();
+        for (name, tbl) in &snap.pattern_tables {
+            if tbl.entries.len() > tbl.meta.config.capacity {
+                issues.push(VerifyIssue {
+                    seq: snap.seq,
+                    block_id: None,
+                    detail: format!("pattern table {name} exceeds capacity"),
+                });
+            }
+            if tbl.exact_digests.len() != tbl.entries.len() {
+                issues.push(VerifyIssue {
+                    seq: snap.seq,
+                    block_id: None,
+                    detail: format!("pattern table {name} contains duplicate exact digests"),
+                });
+            }
+        }
+        Ok(VerifyReport {
+            ok: issues.is_empty(),
+            wal_records_checked: wal_records_checked.max(st.records.len()),
+            blocks_checked,
+            index_root_hash: snap.index_root_hash(),
+            issues,
+        })
+    }
+
+    pub fn stats(&self) -> DbStats {
+        let snap = self.snapshot();
+        let active_key_id = self
+            .writer
+            .lock()
+            .unwrap()
+            .keys
+            .active_signer()
+            .key_id
+            .clone();
+        let collections = snap.collection_counts();
+        let pattern_tables = snap
+            .pattern_tables
+            .iter()
+            .map(|(k, v)| (k.clone(), v.entries.len()))
+            .collect();
+        DbStats {
+            head_seq: snap.seq,
+            wal_head_hash: snap.wal_head_hash,
+            index_root_hash: snap.index_root_hash(),
+            num_shards: snap.num_shards(),
+            total_blocks: snap.total_blocks(),
+            total_vectors: snap.total_vectors(),
+            collections,
+            pattern_tables,
+            active_key_id,
+            truncated_tail_bytes: self.open_report.truncated_tail_bytes,
+        }
+    }
+
+    pub fn flush(&self) -> Result<()> {
+        let mut st = self.writer.lock().unwrap();
+        st.wal.flush()
+    }
+
+    pub fn checkpoint_now(&self) -> Result<()> {
+        let mut st = self.writer.lock().unwrap();
+        let snap = self.snapshot();
+        save_checkpoint(&self.dir.join("checkpoints"), &snap)?;
+        st.records_since_ckpt = 0;
+        Ok(())
+    }
+
+    pub fn records_slice(&self, from_seq: u64, to_seq: u64) -> Result<Vec<WalRecord>> {
+        let st = self.writer.lock().unwrap();
+        Ok(st
+            .records
+            .iter()
+            .filter(|r| r.seq >= from_seq && r.seq <= to_seq)
+            .cloned()
+            .collect())
+    }
+
+    fn maybe_checkpoint_locked(&self, st: &mut WriterState) -> Result<()> {
+        if self.options.checkpoint_interval > 0
+            && st.records_since_ckpt >= self.options.checkpoint_interval
+        {
+            let snap = self.snapshot();
+            save_checkpoint(&self.dir.join("checkpoints"), &snap)?;
+            st.records_since_ckpt = 0;
+        }
+        Ok(())
+    }
+}
+
+fn build_signed_block(
+    seq: u64,
+    draft: BlockDraft,
+    sorted_parents: Vec<BlockId>,
+    signer: &NodeSigner,
+) -> Result<WDBXBlock> {
+    let mut blk = WDBXBlock {
+        block_id: [0u8; 32],
+        seq,
+        schema_version: SCHEMA_VERSION,
+        collection: draft.collection,
+        created_at_utc_ms: draft.created_at_utc_ms,
+        monotonic_time_range: draft.monotonic_time_range,
+        source_node: draft.source_node,
+        actor_or_agent: draft.actor_or_agent,
+        task_id: draft.task_id,
+        task_regime: draft.task_regime,
+        state_summary: draft.state_summary,
+        observation_refs: draft.observation_refs,
+        retrieved_parent_blocks: draft.retrieved_parent_blocks,
+        action_sequence: draft.action_sequence,
+        predicted_outcome: draft.predicted_outcome,
+        observed_outcome: draft.observed_outcome,
+        utility: draft.utility,
+        uncertainty: draft.uncertainty,
+        risk: draft.risk,
+        novelty: draft.novelty,
+        text: draft.text,
+        meta: draft.meta,
+        retention: draft.retention,
+        provenance: Provenance {
+            model_versions: draft.model_versions,
+            policy_version: draft.policy_version,
+            calibration_versions: draft.calibration_versions,
+            safety_policy_hash: draft.safety_policy_hash,
+            canonicalization_profile: CANONICAL_PROFILE_ID.to_owned(),
+            parent_hashes: sorted_parents,
+            edges: draft.edges,
+            payload_hash: [0u8; 32],
+            signer_key_id: signer.key_id.clone(),
+            signature: Vec::new(),
+        },
+    };
+    let (_, digest) = blk.compute_commitment()?;
+    let sig = signer.sign_digest(&digest);
+    blk.block_id = digest;
+    blk.provenance.payload_hash = digest;
+    blk.provenance.signature = sig.to_vec();
+    Ok(blk)
+}
+
+fn replay_up_to(records: &[WalRecord], target_seq: u64, num_shards: usize) -> Result<Snapshot> {
+    let mut snap = Snapshot::empty(num_shards);
+    let mut dummy_keys = KeyRegistry::in_memory_ephemeral();
+    for rec in records {
+        if rec.seq > target_seq {
+            break;
+        }
+        apply_wal_record_to_snapshot(&mut snap, rec, records, &mut dummy_keys, num_shards)?;
+    }
+    Ok(snap)
+}
+
+fn apply_collection_revert(
+    snap: &mut Snapshot,
+    all_records: &[WalRecord],
+    collection: &str,
+    target_seq: u64,
+    num_shards: usize,
+) -> Result<()> {
+    let past = replay_up_to(all_records, target_seq, num_shards)?;
+    let existing_ids = snap.collection_ids(collection);
+    for id in existing_ids {
+        snap.apply_delete(&id);
+    }
+    for blk in past.list_collection(collection) {
+        snap.apply_put(blk.clone())?;
+    }
+    Ok(())
+}
+
+fn apply_wal_record_to_snapshot(
+    snap: &mut Snapshot,
+    rec: &WalRecord,
+    all_records: &[WalRecord],
+    keys: &mut KeyRegistry,
+    num_shards: usize,
+) -> Result<()> {
+    let payload: WalPayload = from_canonical_bytes(&rec.payload_bytes)?;
+    match payload {
+        WalPayload::PutBlock(blk) => {
+            snap.apply_put(*blk)?;
+        }
+        WalPayload::DeleteBlock { block_id, .. } | WalPayload::Tombstone { block_id, .. } => {
+            snap.apply_delete(&block_id);
+        }
+        WalPayload::EdgeUpdate { source_block, edge } => {
+            snap.apply_edge(&source_block, edge);
+        }
+        WalPayload::RevertGlobal { target_seq, .. } => {
+            *snap = replay_up_to(all_records, target_seq, num_shards)?;
+        }
+        WalPayload::RevertCollection {
+            collection,
+            target_seq,
+            ..
+        } => {
+            apply_collection_revert(snap, all_records, &collection, target_seq, num_shards)?;
+        }
+        WalPayload::KeyEvent { record } => {
+            keys.register_external_key(record);
+        }
+        WalPayload::Meta { .. } => {}
+        WalPayload::CreatePatternTable(meta) => {
+            snap.apply_create_pattern_table(meta)?;
+        }
+        WalPayload::InsertPattern { table_name, entry } => {
+            snap.apply_insert_pattern(&table_name, entry)?;
+        }
+    }
+    snap.seq = rec.seq;
+    snap.wal_head_hash = rec.hash;
+    Ok(())
+}
+
+pub fn current_unix_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
