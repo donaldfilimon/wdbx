@@ -7,29 +7,8 @@ use wdbx::{
 
 #[tokio::test]
 async fn wdbxd_uds_grpc_round_trip() {
-    let dir = tempfile::tempdir().unwrap();
-    let db = Arc::new(Db::open(dir.path(), DbOptions::default()).unwrap());
-    let sock = dir.path().join("wdbx.sock");
-    let (tx, mut rx) = tokio::sync::oneshot::channel::<()>();
-
-    let srv_db = db.clone();
-    let srv_sock = sock.clone();
-    let srv = tokio::spawn(async move {
-        wdbx_server::serve_uds(srv_db, srv_sock, async move {
-            let _ = (&mut rx).await;
-        })
-        .await
-        .unwrap();
-    });
-
-    for _ in 0..50 {
-        if sock.exists() {
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-    }
-
-    let client = wdbx_client::WdbxClient::connect_uds(&sock).await.unwrap();
+    let srv = UdsServer::start().await;
+    let client = &srv.client;
     let (ok, seq, _) = client.health().await.unwrap();
     assert!(ok);
     assert_eq!(seq, 0);
@@ -196,32 +175,13 @@ async fn wdbxd_uds_grpc_round_trip() {
     assert!(ret.hits[0].breakdown.authority_weight > 1.0);
     assert!(!ret.hits[0].breakdown.reasons.is_empty());
 
-    let _ = tx.send(());
-    srv.await.unwrap();
+    srv.shutdown().await;
 }
 
 #[tokio::test]
 async fn batch_put_and_blob_gc_over_uds() {
-    let dir = tempfile::tempdir().unwrap();
-    let db = Arc::new(Db::open(dir.path(), DbOptions::default()).unwrap());
-    let sock = dir.path().join("wdbx.sock");
-    let (tx, mut rx) = tokio::sync::oneshot::channel::<()>();
-    let srv_db = db.clone();
-    let srv_sock = sock.clone();
-    let srv = tokio::spawn(async move {
-        wdbx_server::serve_uds(srv_db, srv_sock, async move {
-            let _ = (&mut rx).await;
-        })
-        .await
-        .unwrap();
-    });
-    for _ in 0..50 {
-        if sock.exists() {
-            break;
-        }
-        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
-    }
-    let client = wdbx_client::WdbxClient::connect_uds(&sock).await.unwrap();
+    let srv = UdsServer::start().await;
+    let (client, db) = (&srv.client, &srv.db);
 
     assert!(
         client
@@ -292,6 +252,90 @@ async fn batch_put_and_blob_gc_over_uds() {
     );
     assert_eq!(client.gc_blobs(std::time::Duration::ZERO).await.unwrap(), 1);
 
-    let _ = tx.send(());
-    srv.await.unwrap();
+    srv.shutdown().await;
+}
+
+/// An in-process `wdbxd` on a Unix socket in its own temporary store.
+struct UdsServer {
+    db: Arc<Db>,
+    client: wdbx_client::WdbxClient,
+    stop: tokio::sync::oneshot::Sender<()>,
+    task: tokio::task::JoinHandle<()>,
+    _dir: tempfile::TempDir,
+}
+
+impl UdsServer {
+    async fn start() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Arc::new(Db::open(dir.path(), DbOptions::default()).unwrap());
+        let sock = dir.path().join("wdbx.sock");
+        let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+        let (srv_db, srv_sock) = (db.clone(), sock.clone());
+        let task = tokio::spawn(async move {
+            wdbx_server::serve_uds(srv_db, srv_sock, async move {
+                let _ = stopped.await;
+            })
+            .await
+            .unwrap();
+        });
+        for _ in 0..50 {
+            if sock.exists() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        let client = wdbx_client::WdbxClient::connect_uds(&sock).await.unwrap();
+        Self {
+            db,
+            client,
+            stop,
+            task,
+            _dir: dir,
+        }
+    }
+
+    async fn shutdown(self) {
+        let _ = self.stop.send(());
+        self.task.await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn batch_request_over_four_mebibytes_is_accepted_over_uds() {
+    const DIM: usize = 384;
+    let drafts: Vec<BlockDraft> = (0..1500usize)
+        .map(|i| {
+            let mut d = BlockDraft::simple("big", format!("big-{i}"), 1_000 + i as i64);
+            d.state_summary.reservoir_embedding = Some(
+                (0..DIM)
+                    .map(|j| ((i * 131 + j * 17) % 1999) as f32 / 1999.0 - 0.5)
+                    .collect(),
+            );
+            d.state_summary.embedder_id = Some("e384".into());
+            d
+        })
+        .collect();
+    let request_bytes = wdbx::to_canonical_bytes(&drafts).unwrap().len();
+    assert!(
+        request_bytes > 4 * 1024 * 1024,
+        "the batch must exceed tonic's 4 MiB default to test the limit, got {request_bytes}"
+    );
+    let query = drafts[1234]
+        .state_summary
+        .reservoir_embedding
+        .clone()
+        .unwrap();
+    let srv = UdsServer::start().await;
+
+    let blocks = srv.client.put_blocks_batch(drafts).await.unwrap();
+
+    assert_eq!(blocks.len(), 1500);
+    assert_eq!(srv.db.stats().total_vectors, 1500);
+    let hits = srv
+        .client
+        .search_vectors("big".into(), "e384".into(), query, wdbx::Metric::Cosine, 1)
+        .await
+        .unwrap();
+    assert_eq!(hits[0].block_id, blocks[1234].block_id);
+    srv.shutdown().await;
 }

@@ -522,6 +522,14 @@ pub struct TcpOptions {
 
 type ServeResult = Result<(), Box<dyn std::error::Error + Send + Sync>>;
 
+/// The gRPC service as `wdbxd` serves it. Requests may be as large as the responses clients
+/// accept; tonic's 4 MiB default is smaller than one `PutBlocksBatch` of a few thousand
+/// embedded blocks. Peers are admitted (uid or token) before a request body is read.
+fn memory_service(db: Arc<Db>, metrics: Arc<Metrics>) -> MemoryServiceServer<WdbxGrpcService> {
+    MemoryServiceServer::new(WdbxGrpcService::with_metrics(db, metrics))
+        .max_decoding_message_size(wdbx::replica::MAX_MESSAGE_BYTES)
+}
+
 /// Serves on a Unix socket, admitting only connections from the socket owner's uid.
 pub async fn serve_uds(
     db: Arc<Db>,
@@ -572,7 +580,7 @@ pub async fn serve_uds_with(
         },
         Err(e) => Some(Err(e)),
     });
-    let svc = MemoryServiceServer::new(WdbxGrpcService::with_metrics(db, metrics.clone()));
+    let svc = memory_service(db, metrics.clone());
     let mut builder = Server::builder().layer(MetricsLayer(metrics.clone()));
     match opts.verifier {
         Some(v) => {
@@ -633,7 +641,7 @@ pub async fn serve_tcp_with(
         );
     }
     let metrics = opts.metrics.clone().unwrap_or_default();
-    let svc = MemoryServiceServer::new(WdbxGrpcService::with_metrics(db, metrics.clone()));
+    let svc = memory_service(db, metrics.clone());
     Server::builder()
         .layer(MetricsLayer(metrics.clone()))
         .add_service(tonic::service::interceptor::InterceptedService::new(
