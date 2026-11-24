@@ -175,9 +175,13 @@ impl KeyRegistry {
 
     pub fn rotate(&mut self, now_ms: i64, reason: Option<String>) -> KeyRecord {
         if let Some(old) = self.records.get_mut(&self.active.key_id) {
-            old.status = KeyStatus::Rotated;
-            old.valid_until_ms = Some(now_ms);
-            old.reason = reason;
+            // Revocation is one-way: a revoked key that is rotated out stays revoked, with its
+            // revocation time and reason; only its signing window is closed.
+            if old.status != KeyStatus::Revoked {
+                old.status = KeyStatus::Rotated;
+                old.reason = reason;
+            }
+            old.valid_until_ms = Some(old.valid_until_ms.map_or(now_ms, |u| u.min(now_ms)));
         }
         let next = NodeSigner::generate();
         let rec = KeyRecord {
@@ -206,9 +210,11 @@ impl KeyRegistry {
             .records
             .get_mut(key_id)
             .ok_or_else(|| WdbxError::KeyError(format!("unknown key_id {key_id}")))?;
+        // Revocation only ever tightens: the earliest revocation time wins and `compromised`
+        // stays set once any revocation reported it.
         rec.status = KeyStatus::Revoked;
-        rec.revoked_at_ms = Some(now_ms);
-        rec.compromised = compromised;
+        rec.revoked_at_ms = Some(rec.revoked_at_ms.map_or(now_ms, |t| t.min(now_ms)));
+        rec.compromised |= compromised;
         rec.reason = Some(reason);
         Ok(())
     }

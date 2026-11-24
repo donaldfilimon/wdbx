@@ -628,6 +628,79 @@
           "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 16 filtered out; finished in 0.43s"
         ]
       }
+    },
+    {
+      "id": "I6",
+      "text": "Rotating after revoking the active key keeps the old key revoked (rotate overwrote Revoked with Rotated, making revoked-key blocks valid again)",
+      "check": "cargo test -p wdbx --locked --test key_registry rotating_after_revoking",
+      "status": "done",
+      "at": "2026-11-24T12:35:36+00:00",
+      "baseline": {
+        "command": "cargo test -p wdbx --locked --test key_registry rotating_after_revoking",
+        "exit_code": 101,
+        "at": "2026-11-24T12:35:36+00:00",
+        "tail": [
+          "",
+          "",
+          "failures:",
+          "    rotating_after_revoking_the_active_key_keeps_it_revoked",
+          "",
+          "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.00s",
+          "",
+          "error: test failed, to rerun pass `-p wdbx --test key_registry`"
+        ]
+      },
+      "evidence": {
+        "command": "cargo test -p wdbx --locked --test key_registry rotating_after_revoking",
+        "exit_code": 0,
+        "at": "2026-11-24T12:38:44+00:00",
+        "tail": [
+          "Finished `test` profile [unoptimized + debuginfo] target(s) in 0.23s",
+          "     Running tests/key_registry.rs (target/debug/build/wdbx/489545b2c8a98855/out/key_registry-489545b2c8a98855)",
+          "",
+          "running 1 test",
+          "test rotating_after_revoking_the_active_key_keeps_it_revoked ... ok",
+          "",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.00s"
+        ]
+      }
+    },
+    {
+      "id": "I7",
+      "text": "A second revocation never clears 'compromised' or moves revoked_at later",
+      "check": "cargo test -p wdbx --locked --test key_registry a_second_revocation_never_clears",
+      "status": "done",
+      "at": "2026-11-24T12:35:37+00:00",
+      "baseline": {
+        "command": "cargo test -p wdbx --locked --test key_registry a_second_revocation_never_clears",
+        "exit_code": 101,
+        "at": "2026-11-24T12:35:37+00:00",
+        "tail": [
+          "",
+          "",
+          "failures:",
+          "    a_second_revocation_never_clears_compromised_or_moves_the_revocation_later",
+          "",
+          "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.00s",
+          "",
+          "error: test failed, to rerun pass `-p wdbx --test key_registry`"
+        ]
+      },
+      "evidence": {
+        "command": "cargo test -p wdbx --locked --test key_registry a_second_revocation_never_clears",
+        "exit_code": 0,
+        "at": "2026-11-24T12:38:44+00:00",
+        "tail": [
+          "Blocking waiting for file lock on package cache",
+          "    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.16s",
+          "     Running tests/key_registry.rs (target/debug/build/wdbx/489545b2c8a98855/out/key_registry-489545b2c8a98855)",
+          "",
+          "running 1 test",
+          "test a_second_revocation_never_clears_compromised_or_moves_the_revocation_later ... ok",
+          "",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.00s"
+        ]
+      }
     }
   ],
   "runs": [
@@ -672,5 +745,5 @@
       ]
     }
   ],
-  "updated": "2026-11-24T11:45:53+00:00"
+  "updated": "2026-11-24T12:38:45+00:00"
 }
