@@ -55,10 +55,10 @@ enum Cmd {
     /// Re-check the WAL hash chain and every block's digest, signature and key; exit 2 on issues.
     Verify {
         /// First WAL seq to check (needs `--to`; default: the whole log).
-        #[arg(long)]
+        #[arg(long, requires = "to")]
         from: Option<u64>,
         /// Last WAL seq to check (needs `--from`).
-        #[arg(long)]
+        #[arg(long, requires = "from")]
         to: Option<u64>,
     },
     /// Print head seq, hashes, shard and block counts as JSON.

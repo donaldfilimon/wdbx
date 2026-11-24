@@ -25,7 +25,7 @@ cargo run -p wdbx-server -- --help           # `wdbxd` daemon (UDS, loopback TCP
 
 `./target/release/wdbx bench --usl --out-doc docs/BENCHMARKS.md` regenerates the benchmark doc from a real run (it records the commit and CPU); never edit its numbers by hand. Property tests live in `crates/wdbx/tests/props.rs`; keep `props.proptest-regressions` committed.
 
-Both binaries take `--data-dir` (env `WDBX_HOME`, default `~/Library/Application Support/wdbx`). Use a temp dir when experimenting so you never touch a real store. A store is single-writer: while `wdbxd` (or any `Db`) has it open, `wdbx` commands on it return `Locked`. macOS caps Unix socket paths near 104 bytes, so long temp dirs need a short `--socket`.
+Both binaries take `--data-dir` (env `WDBX_HOME`, default `~/Library/Application Support/wdbx`). Use a temp dir when experimenting so you never touch a real store. A store is single-writer: while `wdbxd` (or any `Db`) has it open, `wdbx` commands on it fail with `error: database locked by another writer` (`WdbxError::Locked`). macOS caps Unix socket paths near 104 bytes, so long temp dirs need a short `--socket`.
 
 ## Architecture
 

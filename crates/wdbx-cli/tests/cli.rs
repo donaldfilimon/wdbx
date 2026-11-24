@@ -159,12 +159,14 @@ fn put_batch_on_a_replica_directory_is_refused_and_points_at_the_leader() {
 fn read_commands_on_a_missing_store_fail_and_create_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let store = dir.path().join("typo");
-    let commands: [&[&str]; 5] = [
+    let commands: [&[&str]; 7] = [
         &["stats"],
         &["verify"],
         &["dump"],
         &["at", "1"],
         &["search", "notes", "--vector", "[1, 0, 0]"],
+        &["gc"],
+        &["rewind", "1", "--reason", "typo"],
     ];
 
     for args in commands {
@@ -230,5 +232,23 @@ fn every_subcommand_has_a_description_in_help() {
             .filter(|l| l.split_whitespace().count() == 1)
             .collect();
         assert!(blank.is_empty(), "{args:?}: no description for {blank:?}");
+    }
+}
+
+#[test]
+fn verify_range_needs_both_ends() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = dir.path().join("store");
+    stdout_json(&wdbx(&store, &["put-batch"], Some(NOTES)));
+
+    for args in [&["verify", "--from", "1"][..], &["verify", "--to", "2"][..]] {
+        let out = wdbx(&store, args, None);
+
+        assert_eq!(
+            out.status.code(),
+            Some(2),
+            "{args:?}: clap usage error expected"
+        );
+        assert!(out.stdout.is_empty(), "{args:?} verified anyway");
     }
 }

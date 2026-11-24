@@ -192,23 +192,24 @@
     },
     {
       "id": "R10",
-      "text": "Read commands (stats, verify, dump, at, search, plus gc and rewind) on a missing store exit 1 with 'no WDBX store' and create nothing",
+      "text": "Read commands (stats, verify, dump, at, search, gc, rewind) on a missing store exit 1 with 'no WDBX store' and create nothing",
       "check": "cargo test -p wdbx-cli --locked --test cli read_commands_on_a_missing_store",
       "source": "audit",
       "status": "done",
       "added": "2026-11-24T08:30:17+00:00",
+      "revised": "2026-11-24T08:36:37+00:00",
       "evidence": {
         "command": "cargo test -p wdbx-cli --locked --test cli read_commands_on_a_missing_store",
         "exit_code": 0,
-        "at": "2026-11-24T08:30:17+00:00",
+        "at": "2026-11-24T08:36:38+00:00",
         "tail": [
-          "Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s",
+          "Finished `test` profile [unoptimized + debuginfo] target(s) in 0.29s",
           "     Running tests/cli.rs (target/debug/build/wdbx-cli/f9307b52efc6c7fb/out/cli-f9307b52efc6c7fb)",
           "",
           "running 1 test",
           "test read_commands_on_a_missing_store_fail_and_create_nothing ... ok",
           "",
-          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.33s"
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.22s"
         ]
       }
     },
@@ -314,6 +315,28 @@
         "at": "2026-11-24T08:32:43+00:00",
         "tail": []
       }
+    },
+    {
+      "id": "R16",
+      "text": "verify --from and --to must be given together (no silent whole-log verify)",
+      "check": "cargo test -p wdbx-cli --locked --test cli verify_range_needs_both_ends",
+      "source": "audit",
+      "status": "done",
+      "added": "2026-11-24T08:36:38+00:00",
+      "evidence": {
+        "command": "cargo test -p wdbx-cli --locked --test cli verify_range_needs_both_ends",
+        "exit_code": 0,
+        "at": "2026-11-24T08:36:39+00:00",
+        "tail": [
+          "Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s",
+          "     Running tests/cli.rs (target/debug/build/wdbx-cli/f9307b52efc6c7fb/out/cli-f9307b52efc6c7fb)",
+          "",
+          "running 1 test",
+          "test verify_range_needs_both_ends ... ok",
+          "",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.18s"
+        ]
+      }
     }
   ],
   "assumptions": [
@@ -362,5 +385,5 @@
   ],
   "improvements": [],
   "runs": [],
-  "updated": "2026-11-24T08:34:24+00:00"
+  "updated": "2026-11-24T08:38:02+00:00"
 }
