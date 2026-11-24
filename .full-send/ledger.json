@@ -450,6 +450,27 @@
     }
   ],
   "improvements": [],
-  "runs": [],
-  "updated": "2026-11-24T08:43:14+00:00"
+  "runs": [
+    {
+      "at": "2026-11-24T08:46:00+00:00",
+      "mode": "finish",
+      "harness": "claude-code",
+      "summary": "wdbx finished on task/wdbx-finish: STATUS summary, tested README quickstart, wdbx search, wdbxd 256 MiB requests, bare-file key writes, CLI on replica dirs, benchmarks regenerated quiet; three audit rounds folded in (missing-store guard, finite vectors, readable errors, help text, wdbxd binary test, verify ranges). Gate 102 passed. main fast-forwarded locally per A2; not pushed.",
+      "commits": [
+        "f18972e",
+        "56b0907",
+        "2ebcff5",
+        "88ce3a6",
+        "ebb49e1",
+        "9b3163a",
+        "7a94e06",
+        "67e2e08",
+        "5b387d0",
+        "d6937eb",
+        "58666bd",
+        "441f09f"
+      ]
+    }
+  ],
+  "updated": "2026-11-24T08:46:00+00:00"
 }
