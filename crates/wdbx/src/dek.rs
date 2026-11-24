@@ -11,7 +11,7 @@
 
 use crate::cbor::{from_canonical_bytes, to_canonical_bytes};
 use crate::error::{Result, WdbxError};
-use crate::fsutil::{ensure_private, fsync_dir, write_atomic_private};
+use crate::fsutil::{DurableWrites, ensure_private, fsync_dir, write_atomic_private};
 use crate::schema::BlockId;
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{ChaCha20Poly1305, Key, Nonce};
@@ -93,6 +93,31 @@ impl DekStore {
     /// returning, whatever the WAL fsync policy: a WAL record that reaches disk must never point
     /// at a missing or torn key.
     pub fn put(&mut self, block_id: &BlockId, dek: &[u8; 32]) -> Result<()> {
+        let bytes = self.wrap(block_id, dek)?;
+        write_atomic_private(&self.dek_path(block_id), &bytes)?;
+        self.cache.insert(*block_id, *dek);
+        Ok(())
+    }
+
+    /// Stages the DEK for `block_id` into `writes`, for a batch that makes many keys durable with
+    /// one device flush. The key is durable only once `writes.commit()` returns; call
+    /// [`DekStore::remember`] after that, and append the WAL record only after that.
+    pub fn stage_put(
+        &self,
+        block_id: &BlockId,
+        dek: &[u8; 32],
+        writes: &mut DurableWrites,
+    ) -> Result<()> {
+        writes.stage(self.dek_path(block_id), self.wrap(block_id, dek)?, true);
+        Ok(())
+    }
+
+    /// Caches keys whose staged writes have been committed.
+    pub fn remember(&mut self, keys: &[(BlockId, [u8; 32])]) {
+        self.cache.extend(keys.iter().copied());
+    }
+
+    fn wrap(&self, block_id: &BlockId, dek: &[u8; 32]) -> Result<Vec<u8>> {
         let mut nonce = [0u8; 12];
         rand::fill(&mut nonce);
         let ct = self
@@ -105,17 +130,13 @@ impl DekStore {
                 },
             )
             .map_err(|e| WdbxError::Crypto(format!("DEK wrap failed: {e}")))?;
-        let wrapped = WrappedDek {
+        to_canonical_bytes(&WrappedDek {
             v: DEK_FILE_VERSION,
             block_id: *block_id,
             kek_id: self.kek_id,
             nonce,
             ct,
-        };
-        let bytes = to_canonical_bytes(&wrapped)?;
-        write_atomic_private(&self.dek_path(block_id), &bytes)?;
-        self.cache.insert(*block_id, *dek);
-        Ok(())
+        })
     }
 
     /// Returns the DEK for `block_id`, or `None` if it was never stored or has been destroyed.

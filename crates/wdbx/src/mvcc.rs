@@ -10,7 +10,7 @@ use crate::crypto::{
 };
 use crate::dek::DekStore;
 use crate::error::{Result, WdbxError};
-use crate::fsutil::DirLock;
+use crate::fsutil::{DirLock, DurableWrites};
 use crate::index::{IndexHit, Metric};
 use crate::pattern::{
     ComplexityClass, PatternEntry, PatternExclusion, PatternInsert, PatternMatch, PatternQuery,
@@ -488,6 +488,9 @@ impl Db {
             wal_entry: (i64, WalKind, Vec<u8>),
         }
 
+        // Sealed blobs and sealing keys of the whole batch become durable together, with one
+        // device flush, before the WAL append (see `fsutil::DurableWrites`).
+        let mut writes = DurableWrites::new();
         let mut prepared = Vec::with_capacity(drafts.len());
         for mut draft in drafts {
             let mut sorted_parents = draft.parent_hashes.clone();
@@ -496,7 +499,9 @@ impl Db {
                 let (key, sealed): ([u8; 32], SealedPayload) =
                     encrypt_with_new_key(draft.text.as_bytes())?;
                 let sealed_bytes = to_canonical_bytes(&sealed)?;
-                let blob_ref = self.blobs.put(SEALED_MEDIA_TYPE, &sealed_bytes)?;
+                let blob_ref = self
+                    .blobs
+                    .stage(SEALED_MEDIA_TYPE, sealed_bytes, &mut writes)?;
                 draft.observation_refs.push(blob_ref);
                 draft.text = "[ENCRYPTED]".into();
                 Some(key)
@@ -553,11 +558,15 @@ impl Db {
             next.apply_put(blk.clone())?;
         }
 
-        // Sealing keys are durable before the blocks that need them become visible.
+        // Sealing keys and blobs are durable before the blocks that need them become visible.
         for (id, k) in &ekeys {
-            st.deks.put(id, k)?;
+            st.deks.stage_put(id, k, &mut writes)?;
         }
+        writes.commit()?;
         let recs = st.wal.append_batch(wal_entries)?;
+        // Cache the keys only once their blocks are logged; a failed append leaves them on disk
+        // as orphans, which reopen reconciliation removes.
+        st.deks.remember(&ekeys);
         let last_rec = recs.last().expect("non-empty batch produces records");
         next.seq = last_rec.seq;
         next.wal_head_hash = last_rec.hash;

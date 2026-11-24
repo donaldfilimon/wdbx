@@ -1967,6 +1967,7 @@ dependencies = [
  "rand",
  "rand_core",
  "rayon",
+ "rustix",
  "serde",
  "serde_json",
  "sha2",

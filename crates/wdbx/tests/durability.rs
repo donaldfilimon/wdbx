@@ -1,6 +1,7 @@
 //! W1 durability and correctness: single-writer lock, persisted sealing keys, crypto erasure
 //! ordering, blob GC and atomic metadata writes.
 
+use sha2::Digest;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -424,4 +425,144 @@ fn sealing_keys_are_durable_even_without_wal_fsync() {
     };
     let db = Db::open(dir.path(), never).unwrap();
     assert_eq!(db.decrypt_block_text(&blk).unwrap(), "fast path");
+}
+
+/// Timing probe for encrypted batch imports (prints, never asserts: the machine is shared).
+#[test]
+#[ignore]
+fn encrypted_batch_import_timing() {
+    for policy in [FsyncPolicy::Always, FsyncPolicy::Never] {
+        let dir = tempfile::tempdir().unwrap();
+        let o = DbOptions {
+            fsync_policy: policy,
+            ..opts()
+        };
+        let db = Db::open(dir.path(), o).unwrap();
+        let drafts: Vec<_> = (0..200i64)
+            .map(|i| encrypted(&format!("m-{i}"), i))
+            .collect();
+        let t0 = Instant::now();
+        db.put_blocks_batch(drafts).unwrap();
+        println!("encrypted batch of 200, {policy:?}: {:?}", t0.elapsed());
+    }
+}
+
+fn flushes_for_encrypted_batch(n: i64, policy: FsyncPolicy) -> u64 {
+    let dir = tempfile::tempdir().unwrap();
+    let o = DbOptions {
+        fsync_policy: policy,
+        ..opts()
+    };
+    let db = Db::open(dir.path(), o).unwrap();
+    let drafts: Vec<_> = (0..n).map(|i| encrypted(&format!("b-{i}"), i)).collect();
+    let before = wdbx::fsutil::device_flushes_on_this_thread();
+    db.put_blocks_batch(drafts).unwrap();
+    wdbx::fsutil::device_flushes_on_this_thread() - before
+}
+
+#[test]
+fn encrypted_batch_device_flushes_do_not_grow_with_batch_size() {
+    let small = flushes_for_encrypted_batch(4, FsyncPolicy::Never);
+    let large = flushes_for_encrypted_batch(80, FsyncPolicy::Never);
+    if cfg!(target_vendor = "apple") {
+        // One F_FULLFSYNC for all sealed blobs and keys, whatever the batch size.
+        assert_eq!(small, 1);
+        assert_eq!(large, 1);
+    } else {
+        // fsync is already a full flush elsewhere: every file and directory is synced.
+        assert!(large > small && small > 0, "small={small} large={large}");
+    }
+    // The single-block path stays strictly synced per block.
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(dir.path(), opts()).unwrap();
+    let before = wdbx::fsutil::device_flushes_on_this_thread();
+    for i in 0..4 {
+        db.put_block(encrypted(&format!("s-{i}"), i)).unwrap();
+    }
+    assert!(wdbx::fsutil::device_flushes_on_this_thread() - before >= 4 * 4);
+}
+
+#[test]
+fn encrypted_batch_without_wal_fsync_decrypts_after_reopen() {
+    let dir = tempfile::tempdir().unwrap();
+    let never = DbOptions {
+        fsync_policy: FsyncPolicy::Never,
+        ..opts()
+    };
+    let blocks = {
+        let db = Db::open(dir.path(), never.clone()).unwrap();
+        let drafts: Vec<_> = (0..70i64)
+            .map(|i| encrypted(&format!("bulk-{i}"), i))
+            .collect();
+        let blocks = db.put_blocks_batch(drafts).unwrap();
+        db.flush().unwrap();
+        blocks
+    };
+    let db = Db::open(dir.path(), never).unwrap();
+    assert_eq!(db.recovery_report(), &RecoveryReport::default());
+    for (i, blk) in blocks.iter().enumerate() {
+        assert_eq!(db.decrypt_block_text(blk).unwrap(), format!("bulk-{i}"));
+    }
+    assert!(db.verify(None).unwrap().issues.is_empty());
+}
+
+#[test]
+fn staged_keys_and_blobs_without_a_wal_record_are_cleaned_on_reopen() {
+    // A crash after the batch's keys and blobs were committed but before its WAL append.
+    let dir = tempfile::tempdir().unwrap();
+    drop(Db::open(dir.path(), opts()).unwrap());
+    let ids = [[7u8; 32], [8u8; 32], [9u8; 32]];
+    {
+        let store = DekStore::open(&dir.path().join("deks"), &dir.path().join("kek.cbor")).unwrap();
+        let blobs = wdbx::blobs::BlobStore::open(dir.path().join("blobs")).unwrap();
+        let mut writes = wdbx::fsutil::DurableWrites::new();
+        for id in &ids {
+            store.stage_put(id, &[1u8; 32], &mut writes).unwrap();
+            blobs
+                .stage("application/x-test", id.to_vec(), &mut writes)
+                .unwrap();
+        }
+        writes.commit().unwrap();
+    }
+    let db = Db::open(dir.path(), opts()).unwrap();
+    assert_eq!(db.recovery_report().orphan_deks_removed, ids.len());
+    for id in &ids {
+        assert!(!dek_file(dir.path(), id).exists());
+    }
+    assert_eq!(db.stats().total_blocks, 0);
+    // Orphan blobs stay until GC's age floor passes.
+    let blobs = wdbx::blobs::BlobStore::open(dir.path().join("blobs")).unwrap();
+    for id in &ids {
+        let digest: [u8; 32] = sha2::Sha256::digest(id).into();
+        assert_eq!(blobs.get_verified(&digest).unwrap(), id.to_vec());
+    }
+}
+
+#[test]
+fn torn_blob_at_a_staged_address_is_rewritten_on_commit() {
+    let dir = tempfile::tempdir().unwrap();
+    let blobs = wdbx::blobs::BlobStore::open(dir.path().join("blobs")).unwrap();
+    let r = blobs.put("text/plain", b"staged payload").unwrap();
+    let hex_id = hex::encode(r.sha256);
+    let path = dir.path().join("blobs").join(&hex_id[..2]).join(&hex_id);
+    fs::write(&path, b"torn").unwrap();
+    let mut writes = wdbx::fsutil::DurableWrites::new();
+    blobs
+        .stage("text/plain", b"staged payload".to_vec(), &mut writes)
+        .unwrap();
+    assert!(!writes.is_empty());
+    writes.commit().unwrap();
+    assert_eq!(blobs.get_verified(&r.sha256).unwrap(), b"staged payload");
+}
+
+#[test]
+fn torn_blob_at_its_address_is_rewritten_on_put() {
+    let dir = tempfile::tempdir().unwrap();
+    let blobs = wdbx::blobs::BlobStore::open(dir.path().join("blobs")).unwrap();
+    let r = blobs.put("text/plain", b"intact payload").unwrap();
+    let hex_id = hex::encode(r.sha256);
+    let path = dir.path().join("blobs").join(&hex_id[..2]).join(&hex_id);
+    fs::write(&path, b"torn").unwrap();
+    blobs.put("text/plain", b"intact payload").unwrap();
+    assert_eq!(blobs.get_verified(&r.sha256).unwrap(), b"intact payload");
 }

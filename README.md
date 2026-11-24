@@ -38,4 +38,4 @@ A running `wdbxd` holds the store lock, so offline commands (`wdbx stats`, `veri
 cargo test --workspace --release -- --ignored   # power-loss sweep, 10k x 384 HNSW recall
 ```
 
-Observed benchmark numbers: `docs/BENCHMARKS.md`. Coverage and known gaps: `docs/SPEC-COVERAGE.md`.
+Observed benchmark numbers: `docs/BENCHMARKS.md`. Coverage and known gaps: `docs/SPEC-COVERAGE.md`. Current status and next steps: `docs/STATUS.md`.

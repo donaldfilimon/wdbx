@@ -1,6 +1,7 @@
 //! Content-addressed blob store (`blobs/<2-hex>/<sha256>`) for raw observation traces.
 
 use crate::error::{Result, WdbxError};
+use crate::fsutil::DurableWrites;
 use crate::schema::BlobRef;
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
@@ -19,22 +20,70 @@ impl BlobStore {
     }
 
     pub fn put(&self, media_type: &str, data: &[u8]) -> Result<BlobRef> {
-        let digest: [u8; 32] = Sha256::digest(data).into();
-        let path = self.blob_path(&digest);
-        if path.exists() {
-            // Re-upload of existing content: refresh mtime so the GC age floor protects it again.
-            fs::OpenOptions::new()
-                .write(true)
-                .open(&path)?
-                .set_modified(std::time::SystemTime::now())?;
-        } else {
+        let (blob_ref, path) = self.blob_ref(media_type, data);
+        if !self.refresh_if_intact(&path, &blob_ref.sha256, blob_ref.byte_len)? {
             crate::fsutil::write_durable_if_absent(&path, data)?;
         }
-        Ok(BlobRef {
+        Ok(blob_ref)
+    }
+
+    /// Like [`BlobStore::put`], but stages a new blob into `writes` so a batch of blobs becomes
+    /// durable with one device flush. The blob exists only once `writes.commit()` returns.
+    pub fn stage(
+        &self,
+        media_type: &str,
+        data: Vec<u8>,
+        writes: &mut DurableWrites,
+    ) -> Result<BlobRef> {
+        let (blob_ref, path) = self.blob_ref(media_type, &data);
+        if !self.refresh_if_intact(&path, &blob_ref.sha256, blob_ref.byte_len)? {
+            writes.stage(path, data, false);
+        }
+        Ok(blob_ref)
+    }
+
+    fn blob_ref(&self, media_type: &str, data: &[u8]) -> (BlobRef, PathBuf) {
+        let digest: [u8; 32] = Sha256::digest(data).into();
+        let blob_ref = BlobRef {
             sha256: digest,
             media_type: media_type.to_owned(),
             byte_len: data.len() as u64,
-        })
+        };
+        (blob_ref, self.blob_path(&digest))
+    }
+
+    /// An existing blob is kept when its bytes still hash to its address (a staged batch that
+    /// crashed before committing can leave a torn file there). Re-upload refreshes its mtime so the
+    /// GC age floor protects it again. Returns whether it was kept.
+    fn refresh_if_intact(&self, path: &Path, digest: &[u8; 32], len: u64) -> Result<bool> {
+        if !path.exists() {
+            return Ok(false);
+        }
+        // A torn file is usually short, so check the length before streaming the hash.
+        let intact = fs::metadata(path)?.len() == len && {
+            use std::io::Read;
+            let mut hasher = Sha256::new();
+            let mut file = fs::File::open(path)?;
+            let mut buf = vec![0u8; 64 * 1024];
+            loop {
+                let n = file.read(&mut buf)?;
+                if n == 0 {
+                    break;
+                }
+                hasher.update(&buf[..n]);
+            }
+            let actual: [u8; 32] = hasher.finalize().into();
+            &actual == digest
+        };
+        if !intact {
+            fs::remove_file(path)?;
+            return Ok(false);
+        }
+        fs::OpenOptions::new()
+            .write(true)
+            .open(path)?
+            .set_modified(std::time::SystemTime::now())?;
+        Ok(true)
     }
 
     pub fn get_verified(&self, digest: &[u8; 32]) -> Result<Vec<u8>> {
