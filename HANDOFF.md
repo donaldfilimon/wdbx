@@ -122,6 +122,15 @@ cargo test -p wdbx-client --locked --test uds_roundtrip
 
 ## Open questions for Donald
 
+**Flagged 2026-11-24, not acted on (Donald's "SPEC.md conflicts" request).** The request describes a workspace that does not match this repository, and part of it conflicts with an earlier decision, so per its own instruction nothing was changed:
+
+- *Rust 1.85 vs 1.88:* there is no `docs/SPEC.md` (docs are `STATUS.md`, `SPEC-COVERAGE.md`, `BENCHMARKS.md`, `plans/`). The workspace pins `rust-version = "1.100"` (`Cargo.toml`) and `channel = "1.100.0"` (`rust-toolchain.toml`) ●. Nothing pins 1.85, and there is no SIMD fallback path: no `std::arch`/`core::arch`, SIMD or intrinsics code in `crates/` ●. So no feature forces 1.88 and there is nothing to raise or rewrite.
+- *Unsafe ban vs FFI:* there is no FFI crate. The five crates are `wdbx`, `wdbx-proto`, `wdbx-server`, `wdbx-client` and `wdbx-cli`, and none of them contains `unsafe`, `extern "C"` or `#[no_mangle]` ●. `[workspace.lints.rust] unsafe_code = "forbid"` is an earlier decision. It is item W1.6 of the plan Donald approved (`docs/plans/2026-11-23-wdbx-completion.md`, `edaff99`), landed in `4232d95`, and `ae8c170` went through `rustix` specifically to keep it. Relaxing it to `deny`, or adding an FFI crate, would reverse that decision and add architecture.
+- I checked the other repositories under `~/sources/repos` read-only: none has a `docs/SPEC.md`, a `*ffi*` crate or a 1.85/1.88 pin ●. The request may be meant for a repository that is not on this machine.
+
+Question: which repository and SPEC.md did you mean? If you do want an FFI crate in wdbx, confirm that the W1.6 `forbid` should become `deny` with an exemption for that crate only, and say what the crate should expose.
+
+
 1. **`target/` (5.1 GiB).** May it be deleted? Nothing in it is needed; the next build starts cold.
 2. **`task/wdbx-finish` branch.** It points at `main`. May it be deleted? Your single-`main` policy suggests yes. Deleting a branch needs your go.
 3. **Lenient drafts?** Should `BlockDraft` fields such as `created_at_utc_ms` and `monotonic_time_range` get defaults, so the e2e harness's short drafts are accepted? It is an additive change, but it changes the canonical draft contract. The default answer is no: fix the harness.
