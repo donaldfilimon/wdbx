@@ -357,3 +357,21 @@ async fn shutdown_finishes_while_a_replica_stream_is_open() {
     );
     drop(stream);
 }
+
+#[tokio::test]
+async fn verify_rpc_rejects_a_range_that_checks_nothing() {
+    let srv = UdsServer::start().await;
+    srv.client
+        .put_block(BlockDraft::simple("c", "one", 1_000))
+        .await
+        .unwrap();
+    let head = srv.db.stats().head_seq;
+
+    for range in [(0, 1), (head + 1, head + 5), (head + 1, head)] {
+        let err = srv.client.verify(Some(range)).await;
+        assert!(err.is_err(), "range {range:?} must be refused, got {err:?}");
+    }
+    let ok = srv.client.verify(Some((1, head))).await.unwrap();
+    assert!(ok.ok);
+    srv.shutdown().await;
+}

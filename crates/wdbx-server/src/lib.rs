@@ -444,8 +444,21 @@ impl MemoryService for WdbxGrpcService {
     ) -> Result<Response<VerifyResponse>, Status> {
         let inner = request.into_inner();
         let range = match (inner.from_seq, inner.to_seq) {
-            (Some(a), Some(b)) => Some((a, b)),
-            _ => None,
+            (Some(a), Some(b)) => {
+                let head = self.db.stats().head_seq;
+                if a == 0 || a > b || b > head {
+                    return Err(Status::invalid_argument(format!(
+                        "verify range {a}..={b} is empty or past the head (seqs run 1..={head})"
+                    )));
+                }
+                Some((a, b))
+            }
+            (None, None) => None,
+            _ => {
+                return Err(Status::invalid_argument(
+                    "verify needs both from_seq and to_seq, or neither",
+                ));
+            }
         };
         let rep = self.db.verify(range).map_err(map_err)?;
         Ok(Response::new(VerifyResponse {
