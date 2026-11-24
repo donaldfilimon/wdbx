@@ -48,7 +48,7 @@ Commits on `task/wdbx-finish`, each gated before it was made:
 | final code commit of the run | `verify` refuses an empty or past-head range; a directory needs `wal/` and `keys.cbor` to count as a store; every read command tested on a replica directory | Audit round 3: `verify --from 2 --to 1` printed `"ok": true` after checking nothing ●. |
 | `2881c67` | Full-send run record (finish) | |
 | `690b060` | Improve I1: a failed checkpoint no longer fails a committed write (`Db::last_checkpoint_error`, additive); I2: blob GC collects crash-leftover `*.tmp` files | Fresh bug review: a retry after the false error would write the block twice. |
-| next commit | Improve I5: `token authorize`/`revoke` hold a lock on `<allowlist>.lock` while they rewrite the allowlist; `revoke` of an absent key no longer writes the file | 16 concurrent `authorize` calls failed with `File exists` or lost keys, 3 of 3 runs ●. |
+| `1098b42` | Improve I5: `token authorize`/`revoke` hold a lock on `<allowlist>.lock` while they rewrite the allowlist; `revoke` of an absent key no longer writes the file | 16 concurrent `authorize` calls failed with `File exists` or lost keys, 3 of 3 runs ●. |
 | `bf93ef9` | Improve I3: `dump` lists the whole log and rejects bad ranges; I4: `replication-key` refuses a missing store | `dump` stopped at 100 records silently; a mistyped `--data-dir` got a freshly minted key ●. |
 
 API and dependencies: no dependency or `Cargo.lock` change. One additive public function, `wdbx::replica::ReplicaConfig::load`. No existing type or signature changed, so `../abi` and `../abbey` build unchanged.
