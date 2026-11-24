@@ -1,5 +1,6 @@
 pub mod anomaly;
 pub mod approx;
+pub mod auth;
 pub mod blobs;
 pub mod cbor;
 pub mod checkpoint;
@@ -10,6 +11,7 @@ pub mod fsutil;
 pub mod hnsw;
 pub mod index;
 pub mod mvcc;
+pub mod ops;
 pub mod pattern;
 pub mod poison_bench;
 pub mod retrieval;

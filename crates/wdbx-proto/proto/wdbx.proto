@@ -3,6 +3,7 @@ package wdbx.v1;
 
 service MemoryService {
   rpc Health(HealthRequest) returns (HealthResponse);
+  rpc Metrics(MetricsRequest) returns (MetricsResponse);
   rpc PutBlock(PutBlockRequest) returns (BlockResponse);
   rpc PutBlocksBatch(PutBlocksBatchRequest) returns (BlocksResponse);
   rpc GcBlobs(GcBlobsRequest) returns (GcBlobsResponse);
@@ -29,6 +30,16 @@ message HealthResponse {
   bool ok = 1;
   uint64 head_seq = 2;
   string active_key_id = 3;
+  uint64 uptime_ms = 4;
+  bytes wal_head_hash = 5;
+  uint64 total_blocks = 6;
+}
+
+message MetricsRequest {}
+
+// Canonical CBOR of wdbx::ops::MetricsSnapshot.
+message MetricsResponse {
+  bytes metrics_cbor = 1;
 }
 
 message PutBlockRequest {

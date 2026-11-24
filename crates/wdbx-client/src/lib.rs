@@ -1,9 +1,13 @@
 use async_trait::async_trait;
 use hyper_util::rt::TokioIo;
 use std::path::Path;
+use std::sync::Arc;
 use tokio::net::UnixStream;
+use tonic::service::interceptor::InterceptedService;
 use tonic::transport::{Channel, Endpoint, Uri};
 use tower::service_fn;
+use wdbx::auth::{AUTH_METADATA_KEY, ClientKey};
+use wdbx::ops::MetricsSnapshot;
 use wdbx::{
     AnomalyReport, BlockDraft, BlockId, DbStats, IndexHit, Metric, PatternEntry, PatternInsert,
     PatternQuery, PatternQueryResult, PatternTableConfig, PatternTableMeta, ProvEdge, Result,
@@ -13,27 +17,74 @@ use wdbx::{
 use wdbx_proto::pb::memory_service_client::MemoryServiceClient;
 use wdbx_proto::pb::*;
 
+/// Attaches a freshly minted per-request token when the client holds a key.
+#[derive(Clone)]
+pub struct ClientAuth {
+    key: Option<Arc<ClientKey>>,
+}
+
+impl tonic::service::Interceptor for ClientAuth {
+    fn call(
+        &mut self,
+        mut req: tonic::Request<()>,
+    ) -> std::result::Result<tonic::Request<()>, tonic::Status> {
+        if let Some(key) = &self.key {
+            let token = key
+                .mint(wdbx::current_unix_ms(), TOKEN_TTL_MS)
+                .map_err(|e| tonic::Status::internal(e.to_string()))?;
+            let value = format!("Bearer {token}")
+                .parse()
+                .map_err(|_| tonic::Status::internal("token is not valid metadata"))?;
+            req.metadata_mut().insert(AUTH_METADATA_KEY, value);
+        }
+        Ok(req)
+    }
+}
+
+/// Lifetime of each per-request token (well under the server's limit).
+const TOKEN_TTL_MS: i64 = 30_000;
+
+type Inner = MemoryServiceClient<InterceptedService<Channel, ClientAuth>>;
+
 #[derive(Clone)]
 pub struct WdbxClient {
-    inner: MemoryServiceClient<Channel>,
+    inner: Inner,
+}
+
+/// `Health` with the extended fields.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HealthReport {
+    pub ok: bool,
+    pub head_seq: u64,
+    pub active_key_id: String,
+    pub uptime_ms: u64,
+    pub wal_head_hash: Vec<u8>,
+    pub total_blocks: u64,
 }
 
 impl WdbxClient {
-    pub async fn connect_tcp(addr: &str) -> Result<Self> {
-        let ep = Endpoint::from_shared(addr.to_owned())
-            .map_err(|e| WdbxError::InvalidArgument(e.to_string()))?;
-        let ch = ep
-            .connect()
-            .await
-            .map_err(|e| WdbxError::Io(std::io::Error::other(e.to_string())))?;
-        Ok(Self {
-            inner: MemoryServiceClient::new(ch),
-        })
+    fn wrap(ch: Channel, key: Option<ClientKey>) -> Self {
+        Self {
+            inner: MemoryServiceClient::with_interceptor(
+                ch,
+                ClientAuth {
+                    key: key.map(Arc::new),
+                },
+            ),
+        }
     }
 
-    pub async fn connect_uds(socket_path: impl AsRef<Path>) -> Result<Self> {
-        let path = socket_path.as_ref().to_path_buf();
-        let ch = Endpoint::try_from("http://[::]:50051")
+    async fn tcp_channel(addr: &str) -> Result<Channel> {
+        Endpoint::from_shared(addr.to_owned())
+            .map_err(|e| WdbxError::InvalidArgument(e.to_string()))?
+            .connect()
+            .await
+            .map_err(|e| WdbxError::Io(std::io::Error::other(e.to_string())))
+    }
+
+    async fn uds_channel(socket_path: &Path) -> Result<Channel> {
+        let path = socket_path.to_path_buf();
+        Endpoint::try_from("http://[::]:50051")
             .map_err(|e| WdbxError::InvalidArgument(e.to_string()))?
             .connect_with_connector(service_fn(move |_: Uri| {
                 let p = path.clone();
@@ -43,10 +94,63 @@ impl WdbxClient {
                 }
             }))
             .await
-            .map_err(|e| WdbxError::Io(std::io::Error::other(e.to_string())))?;
-        Ok(Self {
-            inner: MemoryServiceClient::new(ch),
+            .map_err(|e| WdbxError::Io(std::io::Error::other(e.to_string())))
+    }
+
+    /// Connects over TCP without credentials (`wdbxd` TCP rejects every request without a key;
+    /// use [`WdbxClient::connect_tcp_with_key`]).
+    pub async fn connect_tcp(addr: &str) -> Result<Self> {
+        Ok(Self::wrap(Self::tcp_channel(addr).await?, None))
+    }
+
+    /// Connects over TCP, signing every request with `key`.
+    pub async fn connect_tcp_with_key(addr: &str, key: ClientKey) -> Result<Self> {
+        Ok(Self::wrap(Self::tcp_channel(addr).await?, Some(key)))
+    }
+
+    pub async fn connect_uds(socket_path: impl AsRef<Path>) -> Result<Self> {
+        Ok(Self::wrap(
+            Self::uds_channel(socket_path.as_ref()).await?,
+            None,
+        ))
+    }
+
+    /// Connects over a Unix socket that also requires tokens.
+    pub async fn connect_uds_with_key(
+        socket_path: impl AsRef<Path>,
+        key: ClientKey,
+    ) -> Result<Self> {
+        Ok(Self::wrap(
+            Self::uds_channel(socket_path.as_ref()).await?,
+            Some(key),
+        ))
+    }
+
+    pub async fn health_report(&self) -> Result<HealthReport> {
+        let mut cli = self.inner.clone();
+        let r = cli
+            .health(HealthRequest {})
+            .await
+            .map_err(map_status)?
+            .into_inner();
+        Ok(HealthReport {
+            ok: r.ok,
+            head_seq: r.head_seq,
+            active_key_id: r.active_key_id,
+            uptime_ms: r.uptime_ms,
+            wal_head_hash: r.wal_head_hash,
+            total_blocks: r.total_blocks,
         })
+    }
+
+    pub async fn metrics(&self) -> Result<MetricsSnapshot> {
+        let mut cli = self.inner.clone();
+        let r = cli
+            .metrics(MetricsRequest {})
+            .await
+            .map_err(map_status)?
+            .into_inner();
+        from_canonical_bytes(&r.metrics_cbor)
     }
 
     pub async fn health(&self) -> Result<(bool, u64, String)> {
@@ -90,6 +194,9 @@ fn map_status(s: tonic::Status) -> WdbxError {
             }
         }
         tonic::Code::PermissionDenied => WdbxError::ScopeDenied(msg.to_owned()),
+        tonic::Code::Unauthenticated => {
+            WdbxError::KeyError(format!("authentication failed: {msg}"))
+        }
         _ => WdbxError::Io(std::io::Error::other(format!("gRPC {}: {}", s.code(), msg))),
     }
 }

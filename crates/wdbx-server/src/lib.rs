@@ -1,9 +1,14 @@
+pub mod ops;
+
+use ops::{Metrics, MetricsLayer, token_interceptor};
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio::net::UnixListener;
+use tokio_stream::StreamExt;
 use tokio_stream::wrappers::UnixListenerStream;
 use tonic::{Request, Response, Status, transport::Server};
+use wdbx::auth::TokenVerifier;
 use wdbx::{
     BlockDraft, BlockId, Db, Metric, PatternInsert, PatternQuery, PatternTableConfig, ProvEdge,
     RetrievalQuery, WriteGateSignals, from_canonical_bytes, to_canonical_bytes,
@@ -13,12 +18,28 @@ use wdbx_proto::pb::*;
 
 pub struct WdbxGrpcService {
     db: Arc<Db>,
+    metrics: Arc<Metrics>,
 }
 
 impl WdbxGrpcService {
     pub fn new(db: Arc<Db>) -> Self {
-        Self { db }
+        Self::with_metrics(db, Arc::new(Metrics::default()))
     }
+
+    pub fn with_metrics(db: Arc<Db>, metrics: Arc<Metrics>) -> Self {
+        Self { db, metrics }
+    }
+}
+
+fn wal_bytes(dir: &Path) -> u64 {
+    wdbx::wal::list_segments(&dir.join("wal"))
+        .map(|segs| {
+            segs.iter()
+                .filter_map(|(_, p)| std::fs::metadata(p).ok())
+                .map(|m| m.len())
+                .sum()
+        })
+        .unwrap_or(0)
 }
 
 fn map_err(e: wdbx::WdbxError) -> Status {
@@ -77,6 +98,21 @@ impl MemoryService for WdbxGrpcService {
             ok: true,
             head_seq: stats.head_seq,
             active_key_id: stats.active_key_id,
+            uptime_ms: u64::try_from(self.metrics.uptime().as_millis()).unwrap_or(u64::MAX),
+            wal_head_hash: stats.wal_head_hash.to_vec(),
+            total_blocks: stats.total_blocks as u64,
+        }))
+    }
+
+    async fn metrics(
+        &self,
+        _request: Request<MetricsRequest>,
+    ) -> Result<Response<MetricsResponse>, Status> {
+        let snap = self
+            .metrics
+            .snapshot(self.db.stats().head_seq, wal_bytes(self.db.dir()));
+        Ok(Response::new(MetricsResponse {
+            metrics_cbor: encode_cbor(&snap)?,
         }))
     }
 
@@ -336,41 +372,143 @@ impl MemoryService for WdbxGrpcService {
     }
 }
 
+/// Unix-socket listener options.
+#[derive(Clone, Default)]
+pub struct UdsOptions {
+    /// Peer uids allowed to connect. `None` admits only the uid that owns the socket file.
+    pub allowed_uids: Option<Vec<u32>>,
+    /// Also require per-request tokens on the socket (defence in depth).
+    pub verifier: Option<Arc<TokenVerifier>>,
+    pub metrics: Option<Arc<Metrics>>,
+}
+
+/// TCP listener options. TCP always requires tokens and is restricted to loopback addresses.
+#[derive(Clone)]
+pub struct TcpOptions {
+    pub verifier: Arc<TokenVerifier>,
+    pub metrics: Option<Arc<Metrics>>,
+}
+
+type ServeResult = Result<(), Box<dyn std::error::Error + Send + Sync>>;
+
+/// Serves on a Unix socket, admitting only connections from the socket owner's uid.
 pub async fn serve_uds(
     db: Arc<Db>,
     socket_path: PathBuf,
     shutdown: impl std::future::Future<Output = ()> + Send + 'static,
-) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+) -> ServeResult {
+    serve_uds_with(db, socket_path, UdsOptions::default(), shutdown).await
+}
+
+pub async fn serve_uds_with(
+    db: Arc<Db>,
+    socket_path: PathBuf,
+    opts: UdsOptions,
+    shutdown: impl std::future::Future<Output = ()> + Send + 'static,
+) -> ServeResult {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
     if socket_path.exists() {
         let _ = std::fs::remove_file(&socket_path);
     }
     if let Some(parent) = socket_path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let listener = UnixListener::bind(&socket_path)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&socket_path, std::fs::Permissions::from_mode(0o600));
+    let listener = UnixListener::bind(&socket_path).map_err(|e| {
+        format!(
+            "cannot bind unix socket {} ({} bytes; most systems cap socket paths near 104): {e}",
+            socket_path.display(),
+            socket_path.as_os_str().len()
+        )
+    })?;
+    // The peer-uid check below closes the window between bind and chmod.
+    std::fs::set_permissions(&socket_path, std::fs::Permissions::from_mode(0o600))?;
+    let allowed = opts.allowed_uids.clone().unwrap_or_else(|| {
+        vec![
+            std::fs::metadata(&socket_path)
+                .map(|m| m.uid())
+                .unwrap_or(u32::MAX),
+        ]
+    });
+    let metrics = opts.metrics.clone().unwrap_or_default();
+    let peer_metrics = metrics.clone();
+    let incoming = UnixListenerStream::new(listener).filter_map(move |conn| match conn {
+        Ok(stream) => match stream.peer_cred() {
+            Ok(cred) if allowed.contains(&cred.uid()) => Some(Ok(stream)),
+            _ => {
+                peer_metrics.rejected_peer();
+                None
+            }
+        },
+        Err(e) => Some(Err(e)),
+    });
+    let svc = MemoryServiceServer::new(WdbxGrpcService::with_metrics(db, metrics.clone()));
+    let mut builder = Server::builder().layer(MetricsLayer(metrics.clone()));
+    match opts.verifier {
+        Some(v) => {
+            builder
+                .add_service(tonic::service::interceptor::InterceptedService::new(
+                    svc,
+                    token_interceptor(v, metrics),
+                ))
+                .serve_with_incoming_shutdown(incoming, shutdown)
+                .await?
+        }
+        None => {
+            builder
+                .add_service(svc)
+                .serve_with_incoming_shutdown(incoming, shutdown)
+                .await?
+        }
     }
-    let incoming = UnixListenerStream::new(listener);
-    let svc = MemoryServiceServer::new(WdbxGrpcService::new(db));
-    Server::builder()
-        .add_service(svc)
-        .serve_with_incoming_shutdown(incoming, shutdown)
-        .await?;
     let _ = std::fs::remove_file(&socket_path);
     Ok(())
 }
 
+/// Serves on loopback TCP. Every request must carry a token from a key in
+/// `<data-dir>/authorized_keys.cbor`; the server refuses to start with no authorized keys.
 pub async fn serve_tcp(
     db: Arc<Db>,
     addr: SocketAddr,
     shutdown: impl std::future::Future<Output = ()> + Send + 'static,
-) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let svc = MemoryServiceServer::new(WdbxGrpcService::new(db));
+) -> ServeResult {
+    let verifier = Arc::new(TokenVerifier::open(&db.dir().join("authorized_keys.cbor"))?);
+    serve_tcp_with(
+        db,
+        addr,
+        TcpOptions {
+            verifier,
+            metrics: None,
+        },
+        shutdown,
+    )
+    .await
+}
+
+pub async fn serve_tcp_with(
+    db: Arc<Db>,
+    addr: SocketAddr,
+    opts: TcpOptions,
+    shutdown: impl std::future::Future<Output = ()> + Send + 'static,
+) -> ServeResult {
+    if !addr.ip().is_loopback() {
+        return Err(format!(
+            "refusing to listen on non-loopback {addr}: wdbxd TCP has no TLS; use a loopback address"
+        )
+        .into());
+    }
+    if opts.verifier.authorized_count() == 0 {
+        return Err(
+            "no authorized keys: run `wdbx token keygen` and `wdbx token authorize` first".into(),
+        );
+    }
+    let metrics = opts.metrics.clone().unwrap_or_default();
+    let svc = MemoryServiceServer::new(WdbxGrpcService::with_metrics(db, metrics.clone()));
     Server::builder()
-        .add_service(svc)
+        .layer(MetricsLayer(metrics.clone()))
+        .add_service(tonic::service::interceptor::InterceptedService::new(
+            svc,
+            token_interceptor(opts.verifier, metrics),
+        ))
         .serve_with_shutdown(addr, shutdown)
         .await?;
     Ok(())

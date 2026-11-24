@@ -2022,6 +2022,7 @@ dependencies = [
  "tokio",
  "tokio-stream",
  "tonic",
+ "tower",
  "wdbx",
  "wdbx-proto",
 ]

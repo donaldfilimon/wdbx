@@ -21,6 +21,36 @@ struct Cli {
 }
 
 #[derive(Debug, Subcommand)]
+enum TokenCmd {
+    /// Generate a client key (owner-only file) and print its id and public key.
+    Keygen {
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Allow a client public key (hex) to call `wdbxd`. Takes effect without a restart.
+    Authorize {
+        #[arg(long)]
+        pubkey: String,
+        #[arg(long, default_value = "")]
+        label: String,
+        /// Allowlist file (default `<data-dir>/authorized_keys.cbor`).
+        #[arg(long)]
+        keys: Option<PathBuf>,
+    },
+    /// Remove a key id from the allowlist.
+    Revoke {
+        key_id: String,
+        #[arg(long)]
+        keys: Option<PathBuf>,
+    },
+    /// List authorized keys.
+    List {
+        #[arg(long)]
+        keys: Option<PathBuf>,
+    },
+}
+
+#[derive(Debug, Subcommand)]
 enum Cmd {
     Verify {
         #[arg(long)]
@@ -53,6 +83,11 @@ enum Cmd {
         /// Keep unreferenced blobs younger than this, so pending uploads survive.
         #[arg(long, default_value_t = 3600)]
         min_age_secs: u64,
+    },
+    /// Manage client keys for authenticated `wdbxd` access.
+    Token {
+        #[command(subcommand)]
+        cmd: TokenCmd,
     },
     PoisonBench,
     PatternBench,
@@ -104,6 +139,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let removed = db.gc_blobs(std::time::Duration::from_secs(min_age_secs))?;
             println!("{}", serde_json::json!({ "removed": removed }));
         }
+        Cmd::Token { cmd } => run_token(cmd, &dir)?,
         Cmd::Stats => {
             let db = Db::open(&dir, DbOptions::default())?;
             let st = db.stats();
@@ -518,4 +554,72 @@ impl SimpleDraft {
         }
         d
     }
+}
+
+fn run_token(cmd: TokenCmd, dir: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
+    use wdbx::auth::{AuthorizedKeys, ClientKey};
+    let default_keys = || dir.join("authorized_keys.cbor");
+    match cmd {
+        TokenCmd::Keygen { out } => {
+            if out.exists() {
+                return Err(format!(
+                    "{} already exists; refusing to overwrite a key",
+                    out.display()
+                )
+                .into());
+            }
+            let key = ClientKey::generate();
+            key.save(&out)?;
+            println!(
+                "{}",
+                serde_json::json!({
+                    "key_id": key.key_id(),
+                    "public_key": hex::encode(key.public_key()),
+                    "path": out.display().to_string(),
+                })
+            );
+        }
+        TokenCmd::Authorize {
+            pubkey,
+            label,
+            keys,
+        } => {
+            let path = keys.unwrap_or_else(default_keys);
+            let bytes = hex::decode(pubkey.trim())?;
+            let pk: [u8; 32] = bytes
+                .as_slice()
+                .try_into()
+                .map_err(|_| "public key must be 32 bytes of hex")?;
+            let mut ak = AuthorizedKeys::load(&path)?;
+            let key_id = ak.authorize(pk, label);
+            ak.save(&path)?;
+            println!(
+                "{}",
+                serde_json::json!({ "authorized": key_id, "keys": path.display().to_string() })
+            );
+        }
+        TokenCmd::Revoke { key_id, keys } => {
+            let path = keys.unwrap_or_else(default_keys);
+            let mut ak = AuthorizedKeys::load(&path)?;
+            let removed = ak.revoke(&key_id);
+            ak.save(&path)?;
+            println!(
+                "{}",
+                serde_json::json!({ "revoked": key_id, "was_present": removed })
+            );
+            if !removed {
+                std::process::exit(3);
+            }
+        }
+        TokenCmd::List { keys } => {
+            let ak = AuthorizedKeys::load(&keys.unwrap_or_else(default_keys))?;
+            let list: Vec<_> = ak
+                .keys
+                .values()
+                .map(|k| serde_json::json!({ "key_id": k.key_id, "public_key": hex::encode(k.public_key), "label": k.label }))
+                .collect();
+            println!("{}", serde_json::Value::Array(list));
+        }
+    }
+    Ok(())
 }
