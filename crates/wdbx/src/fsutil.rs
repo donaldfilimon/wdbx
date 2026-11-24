@@ -73,13 +73,24 @@ pub fn fsync_dir(dir: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Atomically replaces `path` with `bytes`: write a fresh owner-only temp file, `fsync` it,
-/// rename over the target, then `fsync` the parent directory.
-pub fn write_atomic_private(path: &Path, bytes: &[u8]) -> Result<()> {
+/// Creates and returns the directory that holds `path`. A bare file name lives in the current
+/// directory, which `Path::parent` reports as `""`; that cannot be opened to sync it, so it is
+/// returned as `.`.
+fn ensure_parent_dir(path: &Path) -> Result<&Path> {
     let parent = path
         .parent()
         .ok_or_else(|| WdbxError::InvalidArgument(format!("no parent: {}", path.display())))?;
+    if parent.as_os_str().is_empty() {
+        return Ok(Path::new("."));
+    }
     fs::create_dir_all(parent)?;
+    Ok(parent)
+}
+
+/// Atomically replaces `path` with `bytes`: write a fresh owner-only temp file, `fsync` it,
+/// rename over the target, then `fsync` the parent directory.
+pub fn write_atomic_private(path: &Path, bytes: &[u8]) -> Result<()> {
+    let parent = ensure_parent_dir(path)?;
     let tmp = tmp_sibling(path);
     let _ = fs::remove_file(&tmp);
     let mut opts = OpenOptions::new();
@@ -102,10 +113,7 @@ pub fn write_durable_if_absent(path: &Path, bytes: &[u8]) -> Result<()> {
     if path.exists() {
         return Ok(());
     }
-    let parent = path
-        .parent()
-        .ok_or_else(|| WdbxError::InvalidArgument(format!("no parent: {}", path.display())))?;
-    fs::create_dir_all(parent)?;
+    let parent = ensure_parent_dir(path)?;
     let tmp = tmp_sibling(path);
     let _ = fs::remove_file(&tmp);
     let mut f = OpenOptions::new().write(true).create_new(true).open(&tmp)?;
@@ -167,10 +175,7 @@ impl DurableWrites {
         }
         let mut dirs = BTreeSet::new();
         for file in &self.files {
-            let parent = file.path.parent().ok_or_else(|| {
-                WdbxError::InvalidArgument(format!("no parent: {}", file.path.display()))
-            })?;
-            fs::create_dir_all(parent)?;
+            let parent = ensure_parent_dir(&file.path)?;
             let tmp = tmp_sibling(&file.path);
             let _ = fs::remove_file(&tmp);
             let mut opts = OpenOptions::new();

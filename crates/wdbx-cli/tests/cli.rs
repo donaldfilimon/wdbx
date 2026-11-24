@@ -94,3 +94,32 @@ fn search_rejects_a_vector_that_is_not_a_json_array_of_numbers() {
         String::from_utf8_lossy(&out.stderr)
     );
 }
+
+#[test]
+fn token_keygen_writes_an_owner_only_key_to_a_bare_file_name() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+
+    // As in the README: run from the directory that should hold the key.
+    let out = Command::new(env!("CARGO_BIN_EXE_wdbx"))
+        .args([
+            "--data-dir",
+            "store",
+            "token",
+            "keygen",
+            "--out",
+            "client.key",
+        ])
+        .current_dir(dir.path())
+        .env_remove("WDBX_HOME")
+        .output()
+        .expect("run wdbx");
+
+    let key = stdout_json(&out);
+    assert_eq!(key["public_key"].as_str().unwrap().len(), 64, "{key}");
+    let mode = std::fs::metadata(dir.path().join("client.key"))
+        .expect("client.key written")
+        .permissions()
+        .mode();
+    assert_eq!(mode & 0o777, 0o600);
+}
