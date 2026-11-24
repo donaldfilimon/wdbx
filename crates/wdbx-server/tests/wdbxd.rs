@@ -107,7 +107,16 @@ fn serves_an_owner_only_socket_and_stops_cleanly_on_sigterm() {
     ]);
 
     wait_for(&sock, Duration::from_secs(20));
-    let mode = std::fs::metadata(&sock).unwrap().permissions().mode() & 0o777;
+    // wdbxd binds, then chmods to 0600; the peer-uid check covers the moment in between, so the
+    // guarantee is that the socket becomes owner-only promptly, not at the instant it appears.
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let mode = loop {
+        let mode = std::fs::metadata(&sock).unwrap().permissions().mode() & 0o777;
+        if mode == 0o600 || Instant::now() > deadline {
+            break mode;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    };
     assert_eq!(mode, 0o600, "socket mode {mode:o}");
     let sent = Command::new("kill")
         .args(["-TERM", &daemon.pid().to_string()])
