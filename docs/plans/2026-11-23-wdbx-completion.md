@@ -110,3 +110,17 @@ So the chain plus per-record signatures can't authenticate a stream, and the lea
 - W2: `cargo test -p wdbx --release -- --ignored` exit 0 (power-loss sweep).
 - W3: recall test output and regenerated BENCHMARKS table from a real `wdbx bench --usl` run.
 - W4/W5 end-to-end by hand in a temp dir: start `wdbxd` leader on a temp socket, `wdbx token issue`, run a client write; start `wdbxd --replica-of`; `wdbx verify` and `wdbx stats` on both show identical head hash; SIGTERM leader → checkpoint present → reopen clean.
+
+## Status (2026-11-23)
+
+| Phase | Commit | Notes |
+|---|---|---|
+| Plan | `edaff99` | |
+| W1 + W1b | `4232d95` | Lock, durable metadata, persisted DEKs, crash-safe erase, blob GC, PutBlocksBatch/GcBlobs, lints. Review fixes: GC grace refresh on re-upload, torn-erase retry, DEKs always durable. |
+| W2 | `94b48a9` | Property suite + ignored power-loss sweep; mutation of `Db::at` caught. |
+| W3 | `e30d3bb` | HNSW + cache. Review fixes: ef clamp, per-key locks, LRU cap. Bench queries fixed to be in-distribution. |
+| W4 | `25c4f6e` | Token auth, uid filter, metrics, clean shutdown. Security-review fixes: metrics cardinality, bounded replay cache, checked claim arithmetic, poison-tolerant locks, key-id binding. |
+| W5 | `e600c83` | Attested replication. Deviations from this plan: a leader replication identity attests frame bytes (instead of per-record signature checks and a genesis KeyEvent); replicas do not re-judge block signatures. Review fixes: key events advance the head, byte-capped batches, apply-before-persist with rollback, non-regressing registry merge, `rotate_key` logs the outgoing key's record. |
+| W6 | this commit | README, CLAUDE.md, `docs/SPEC-COVERAGE.md`, `docs/BENCHMARKS.md` regenerated at `e600c83`. |
+
+Open items are listed under "Not implemented" in `docs/SPEC-COVERAGE.md`.

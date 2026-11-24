@@ -3,14 +3,39 @@
 Open-source (`MIT OR Apache-2.0`) provenance-aware episodic memory and sharded vector substrate implementing the CSAPS/WDBX Rev 2.0 specification in Rust (Edition 2024).
 
 ## Features
-- **Canonical CBOR + Ed25519 Provenance DAG:** Deterministic `cbor-profile-v1` commitments, `SHA-256` content digests, Ed25519 signatures, key rotation/revocation registry, and W3C PROV-DM lineage edges (`Used`, `Generated`, `DerivedFrom`, `Validates`, `Contradicts`, `Supersedes`, `Quarantines`, `Revokes`, `Redacts`).
-- **Hash-Chained WAL + MVCC Snapshots:** Single-writer advisory-locked segmented WAL with CRC32 + SHA-256 chaining, torn-tail recovery, checkpoints, and non-blocking `ArcSwap` copy-on-write shard snapshots.
+- **Canonical CBOR + Ed25519 Provenance DAG:** Deterministic `cbor-profile-v1` commitments, `SHA-256` content digests, Ed25519 signatures, key rotation/revocation registry (full key history in the WAL), and W3C PROV-DM lineage edges (`Used`, `Generated`, `DerivedFrom`, `Validates`, `Contradicts`, `Supersedes`, `Quarantines`, `Revokes`, `Redacts`).
+- **Hash-Chained WAL + MVCC Snapshots:** Single-writer segmented WAL (exclusive store lock held for the store's lifetime) with CRC32 + SHA-256 chaining, torn-tail recovery, checkpoints, and non-blocking `ArcSwap` copy-on-write shard snapshots. Key, blob and checkpoint-adjacent metadata are written atomically and fsynced.
+- **Sealed retention and crypto-erasure:** `Encrypted` blocks keep their text in a ChaCha20-Poly1305 sealed blob; per-block keys persist one file per block, wrapped under an owner-only node KEK. `crypto_erase` destroys the key before logging the tombstone, survives crashes (intent marker + reconciliation on open) and works on blocks hidden by rewinds. Only `text` is sealed; embeddings and metadata stay plaintext, and on APFS/SSDs an unlink does not physically scrub bytes.
 - **8-Term Evidence-Weighted Retrieval:** Combines semantic cosine similarity with regime compatibility, outcome utility, provenance confidence, reuse risk, staleness, version delta, and constraint delta, while enforcing hard rejection on invalid signatures/digests.
+- **Exact and approximate vector search:** exact parallel sharded scan, plus deterministic HNSW (`SearchMode::Approx { ef }`) kept as a rebuildable, never-persisted materialized view outside `index_root_hash`.
 - **L2 Anomaly Detection & Selective Write Gate:** Rolling k-NN L2 outlier flagging and multi-factor `p_write` gate.
 - **Global & Collection-Scoped Rewinds:** Append-only `RevertGlobal` / `RevertCollection` records and historical `at(seq)` replay.
-- **Standalone Server & CLI:** `wdbxd` (Unix socket & loopback gRPC/Protobuf) and `wdbx` CLI (`verify`, `stats`, `dump`, `rewind`, `at`, `poison-bench`, `bench --usl`).
+- **Blob GC:** history-based liveness (rewinds can bring blocks back), dead sealed payloads collected, age floor protects pending uploads.
+- **Standalone Server & CLI:** `wdbxd` serves gRPC/Protobuf on a Unix socket (owner-uid only by default) and optional loopback TCP (per-request Ed25519 tokens), with `Health`/`Metrics`, batch writes and graceful checkpoint on SIGINT/SIGTERM. `wdbx` CLI: `verify`, `stats`, `dump`, `rewind`, `at`, `put-batch`, `gc`, `token`, `replication-key`, `poison-bench`, `pattern-bench`, `bench --usl`.
+- **Single-leader read replicas:** `wdbxd --replica-of` follows a leader over an attested WAL stream, storing byte-identical segments; replicas refuse writes. No failover or consensus.
+
+## Operating `wdbxd`
+
+```sh
+wdbxd --data-dir ./store                    # Unix socket ./store/wdbx.sock, owner uid only
+wdbx --data-dir ./store token keygen --out client.key
+wdbx --data-dir ./store token authorize --pubkey <public_key from keygen>
+wdbxd --data-dir ./store --listen 127.0.0.1:7878   # TCP: loopback only, tokens required
+```
+
+Replica: on the leader, `wdbx --data-dir ./store replication-key` (or the leader's startup line) gives the key to pin:
+
+```sh
+wdbxd --data-dir ./replica --socket ./replica.sock \
+      --replica-of ./store/wdbx.sock --leader-pubkey <replication_pubkey>
+```
+
+A running `wdbxd` holds the store lock, so offline commands (`wdbx stats`, `verify`, …) on the same directory return `Locked` until it stops. Unix socket paths must stay under about 104 bytes.
 
 ## Verification
 ```sh
 ./check.sh
+cargo test --workspace --release -- --ignored   # power-loss sweep, 10k x 384 HNSW recall
 ```
+
+Observed benchmark numbers: `docs/BENCHMARKS.md`. Coverage and known gaps: `docs/SPEC-COVERAGE.md`.
