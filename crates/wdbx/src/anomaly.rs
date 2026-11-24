@@ -16,6 +16,10 @@ pub struct AnomalyReport {
     pub is_outlier: bool,
 }
 
+/// Largest `sample_k` accepted. The baseline is an all-pairs 1-NN pass over the sample, so cost
+/// grows with `sample_k` squared; 4096 vectors is about 16.8 million distance evaluations.
+pub const MAX_ANOMALY_SAMPLE_K: usize = 4096;
+
 /// Evaluates whether `query` is an L2 outlier relative to the intra-collection 1-NN distance
 /// distribution in `(collection, embedder_id)`.
 pub fn detect_l2_anomaly(
@@ -26,6 +30,11 @@ pub fn detect_l2_anomaly(
     sample_k: usize,
     k_sigma: f32,
 ) -> Result<AnomalyReport> {
+    if sample_k > MAX_ANOMALY_SAMPLE_K {
+        return Err(crate::error::WdbxError::InvalidArgument(format!(
+            "sample_k {sample_k} exceeds the maximum of {MAX_ANOMALY_SAMPLE_K}"
+        )));
+    }
     let hits = parallel_search(snap, collection, embedder_id, query, Metric::L2, 1)?;
     let Some(best) = hits.first() else {
         return Ok(AnomalyReport {
@@ -106,4 +115,22 @@ pub fn detect_l2_anomaly(
         sample_count: sample_vecs.len(),
         is_outlier,
     })
+}
+
+#[cfg(test)]
+mod cap_tests {
+    use super::*;
+    use crate::{BlockDraft, Db, DbOptions, WdbxError};
+
+    #[test]
+    fn an_oversized_sample_k_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(dir.path(), DbOptions::default()).unwrap();
+        db.put_block(BlockDraft::simple("c", "x", 1)).unwrap();
+        let r = db.detect_anomaly("c", "e", &[0.0, 1.0], 100_000_000, 3.0);
+        assert!(matches!(r, Err(WdbxError::InvalidArgument(_))), "{r:?}");
+        // The cap itself is allowed.
+        db.detect_anomaly("c", "e", &[0.0, 1.0], MAX_ANOMALY_SAMPLE_K, 3.0)
+            .unwrap();
+    }
 }
