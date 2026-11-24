@@ -21,15 +21,15 @@ Five crates, about 15,700 lines of Rust ●: `wdbx` (core), `wdbx-proto` (gRPC t
 
 ## Current state (2026-11-24, branch `task/wdbx-finish`)
 
-Owner: `claude wdbx/e53d1fda`, on Donald's "Finish wdbx" brief. Work is on branch `task/wdbx-finish` in the single checkout, seven commits ahead of `main` (`ae8c170`): five code commits and two docs commits. Nothing is pushed; there is no remote. Plan: `docs/plans/2026-11-23-wdbx-completion.md` (W1–W6, all on `main` ◆ from the previous owner's LOG `done` line).
+Owner: `claude wdbx/e53d1fda`, on Donald's "Finish wdbx" brief. Work is on branch `task/wdbx-finish` in the single checkout, ahead of `main` (`ae8c170`) by the commits in the table below. Nothing is pushed; there is no remote. Plan: `docs/plans/2026-11-23-wdbx-completion.md` (W1–W6, all on `main` ◆ from the previous owner's LOG `done` line).
 
 It builds, the gate passes, and the README quickstart runs as written.
 
-- **Gate** `./check.sh` (fmt, clippy `-D warnings`, tests, release build): rc=0 at `ebb49e1` and again on the docs commit, 92 passed, 0 failed, 3 ignored ●. Baseline at `ae8c170` before any change: rc=0, 84 passed ●.
-- **Long tests** `cargo test --workspace --release --locked -- --ignored`: rc=0, 3 passed at `2ebcff5` ● (power-loss sweep over every byte of the WAL tail, 83 s; HNSW recall on 10,000 × 384; encrypted batch of 200 blocks in 249 ms, with the machine at load average 48 or more. The earlier quiet-machine figure was 0.10–0.14 s ◆).
+- **Gate** `./check.sh` (fmt, clippy `-D warnings`, tests, release build): rc=0 before every commit; at the full-send close it ran 98 passed, 0 failed, 3 ignored ● (see `.full-send/LEDGER.md` for the run). Baseline at `ae8c170` before any change: rc=0, 84 passed ●.
+- **Long tests** `cargo test --workspace --release --locked -- --ignored`: rc=0, 3 passed at `2ebcff5` and again at `7a94e06` (ledger R7) ● (power-loss sweep over every byte of the WAL tail, 83 s; HNSW recall on 10,000 × 384; encrypted batch of 200 blocks in 249 ms, with the machine at load average 48 or more. The earlier quiet-machine figure was 0.10–0.14 s ◆).
 - **Known weakness of the gate:** two tests assert wall-clock bounds (`durability::sequential_encrypted_put_scales` under 60 s, `integration::sequential_single_put_scales_without_quadratic_stall` under 10 s). They passed in seven gates and failed three times on a docs-only diff while the load average was 76 to 333 ● (179 s, 42.7 s and 12.4 s). Run alone, the integration one takes 3.3 to 3.7 s ●. They measure contention as well as the code; I left them unchanged.
 - **README quickstart**: `crates/wdbx-cli/tests/readme_quickstart.rs` runs the README block on every gate ●. Also run by hand against `target/release/wdbx`: exit 0 ●.
-- **README daemon commands**, run by hand against the release binaries at `ebb49e1` ●: `wdbxd` on a Unix socket (mode 0600), `token keygen` (key mode 600), `token authorize` and `list`, `replication-key`, a replica that followed the leader to `head_seq=1`, `wdbxd --listen 127.0.0.1:47878`, and SIGTERM exit status 0 for all three daemons. No test automates the binaries' flags; the same code paths are covered in-process by `crates/wdbx-client/tests/`.
+- **README daemon commands**, run by hand against the release binaries at `ebb49e1` ●: `wdbxd` on a Unix socket (mode 0600), `token keygen` (key mode 600), `token authorize` and `list`, `replication-key`, a replica that followed the leader to `head_seq=1`, `wdbxd --listen 127.0.0.1:47878`, and SIGTERM exit status 0 for all three daemons. `crates/wdbx-server/tests/wdbxd.rs` now runs the built `wdbxd`: owner-only socket, clean SIGTERM exit, and TCP refusing to start without authorized keys ●. Tokens and replicas are covered in-process by `crates/wdbx-client/tests/`.
 
 Commits on `task/wdbx-finish`, each gated before it was made:
 
@@ -40,6 +40,9 @@ Commits on `task/wdbx-finish`, each gated before it was made:
 | `2ebcff5` | `wdbxd` accepts requests up to 256 MiB | A 1,500-block × 384-d batch (6,258,398 bytes ●) hit tonic's 4 MiB default. E2E finding T2-F01-01. |
 | `88ce3a6` | Key files given as a bare file name are written | `wdbx token keygen --out client.key`, as the README shows it, failed with "No such file or directory" ●. |
 | `ebb49e1` | CLI read commands work on a stopped replica's directory | `wdbx stats` and `verify` on a replica failed with a library hint ●. |
+| `9b3163a`, `7a94e06` | Docs; benchmarks regenerated on a quiet machine | |
+| `67e2e08` | Read commands on a missing store fail instead of creating one; finite `--vector`; `error: <message>` output; help text for every command | Found by the full-send audit: a mistyped `--data-dir` printed empty hits with exit 0 ●. |
+| last code commit before the ledger record | `wdbxd` binary smoke test; doc corrections | Audit: no test ran the daemon binary; the benchmark doc gave a wrong run time. |
 
 API and dependencies: no dependency or `Cargo.lock` change. One additive public function, `wdbx::replica::ReplicaConfig::load`. No existing type or signature changed, so `../abi` and `../abbey` build unchanged.
 
@@ -49,12 +52,12 @@ Benchmarks in `docs/BENCHMARKS.md` were regenerated at `9b3163a` once the machin
 
 ## Next steps
 
-1. Fast-forward `task/wdbx-finish` into `main` once Donald agrees (see below). It is a plain fast-forward; nothing on `main` has moved.
+1. None required. Under "/full-send DO EVERYTHING" local `main` is fast-forwarded to this branch (ledger assumption A2); undo with `git branch -f main ae8c170`.
 2. Optional, only when a consumer needs them (from "Not implemented" in `docs/SPEC-COVERAGE.md`): evidence-weighted `retrieve` from the CLI, a persistent token replay cache, parallel HNSW build, shipping sealed-text keys to replicas, TLS and failover. The last three change the architecture and need Donald's decision first.
 
 ## Blocked on Donald
 
-Nothing blocks the work that was asked for. Two decisions are yours:
+Nothing blocks the work that was asked for. For your information, and one decision:
 
-1. **Merge.** May `task/wdbx-finish` be fast-forwarded into `main`? Until it is, the abi and abbey sessions build against `main` at `ae8c170` and do not get the 4 MiB batch fix. I have not merged it.
+1. **Merge.** Done locally under "/full-send DO EVERYTHING": `main` fast-forwarded to this branch (not pushed; there is no remote). If you wanted it kept separate, `git branch -f main ae8c170` restores the old `main` with nothing lost.
 2. **Disk.** `wdbx/target` is 3 GiB and the volume had 12 GiB free at 02:28 ●. Once the branch is merged and nobody is building, `target/` can be deleted; the next gate then starts cold (about 8 minutes with one build job ●).

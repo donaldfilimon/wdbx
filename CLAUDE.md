@@ -58,4 +58,5 @@ Workspace crates and dependency direction: `wdbx` (core library, everything real
 - `crates/wdbx/tests/integration.rs`: end-to-end behaviour of `Db`. It covers WAL tamper and torn-tail recovery, signature/revocation checks in `verify`, global and collection rewinds, brute-force oracle parity for search, batch-vs-single put equivalence, atomicity of failed writes, and pattern-table and causal-rerank persistence across reopen.
 - `crates/wdbx-client/tests/uds_roundtrip.rs`: starts `wdbx_server::serve_uds` in-process on a temp socket and drives it through the client.
 - `crates/wdbx-cli/tests/cli.rs`: runs the built `wdbx` binary against a temp store. `crates/wdbx-cli/tests/readme_quickstart.rs` runs the README quickstart block (between the `quickstart:begin`/`end` markers) with `sh -eu`; change the README block and that test together.
+- `crates/wdbx-server/tests/wdbxd.rs`: runs the built `wdbxd` binary (socket mode, SIGTERM shutdown, TCP without keys).
 - Some modules also have unit tests in `#[cfg(test)]` blocks.

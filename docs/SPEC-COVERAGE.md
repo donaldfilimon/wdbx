@@ -49,6 +49,8 @@ What is implemented, where, and which test exercises it. The CSAPS/WDBX Rev 2.0 
 | Unix socket owner-uid admission; loopback TCP with per-request tokens | `wdbx-server/src/lib.rs`, `ops.rs`, `wdbx/src/auth.rs` | `wdbx-client/tests/auth.rs`; `auth` unit tests |
 | Batch requests larger than 4 MiB (limit 256 MiB, `replica::MAX_MESSAGE_BYTES`) | `wdbx-server/src/lib.rs::memory_service` | `wdbx-client/tests/uds_roundtrip.rs::batch_request_over_four_mebibytes_is_accepted_over_uds` |
 | Command line on a local store: write, search, verify, rewind | `wdbx-cli/src/main.rs` | `wdbx-cli/tests/cli.rs`; `wdbx-cli/tests/readme_quickstart.rs` runs the README quickstart as written |
+| Read commands refuse a directory with no store (never create one); errors print as messages | `wdbx-cli/src/main.rs::open_existing_store`, `run` | `wdbx-cli/tests/cli.rs` |
+| `wdbxd` binary: owner-only socket, SIGTERM exit 0, TCP refuses without authorized keys | `wdbx-server/src/main.rs`, `lib.rs` | `wdbx-server/tests/wdbxd.rs` |
 | Read commands on a stopped replica's directory; writes refused | `wdbx-cli/src/main.rs::open_store`, `replica.rs::ReplicaConfig::load` | `wdbx-cli/tests/cli.rs` replica tests |
 | Metrics, health, graceful checkpoint | `wdbx-server/src/ops.rs`, `main.rs` | `tests/auth.rs`; manual SIGTERM run (W4 commit message) |
 | Single-leader read replica | `wdbx/src/replica.rs`, `Db::apply_replicated`, `wdbx_client::run_replica` | `wdbx-client/tests/replica.rs` |
