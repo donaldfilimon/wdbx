@@ -29,6 +29,7 @@ What is implemented, where, and which test exercises it. The CSAPS/WDBX Rev 2.0 
 |---|---|---|
 | Sealed `Encrypted` text, keys persisted across restarts | `dek.rs`, `mvcc.rs` | `tests/durability.rs::encrypted_block_decrypts_after_reopen`, `sealing_keys_are_durable_even_without_wal_fsync` |
 | Crypto-erasure: key destroyed before tombstone; crash-safe; idempotent | `mvcc.rs::crypto_erase`, `reconcile_deks` | `tests/durability.rs` erase, interrupted-erase, torn-erase-retry, rewind tests |
+| A failed checkpoint never fails the write that triggered it (`Db::last_checkpoint_error`) | `mvcc.rs::maybe_checkpoint_locked` | `tests/durability.rs::failed_checkpoint_does_not_fail_a_committed_write` |
 | Blob GC | `mvcc.rs::gc_blobs`, `blobs.rs` | `tests/durability.rs::blob_gc_…`, `reuploading_an_old_blob_…` |
 
 ## Indexes and retrieval
