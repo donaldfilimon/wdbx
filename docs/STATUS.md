@@ -25,7 +25,7 @@ Owner: `claude wdbx/e53d1fda`, on Donald's "Finish wdbx" brief. Work is on branc
 
 It builds, the gate passes, and the README quickstart runs as written.
 
-- **Gate** `./check.sh` (fmt, clippy `-D warnings`, tests, release build): rc=0 before every commit; after the improve passes it ran 107 passed, 0 failed, 3 ignored ● (see `.full-send/LEDGER.md` for the run). Baseline at `ae8c170` before any change: rc=0, 84 passed ●.
+- **Gate** `./check.sh` (fmt, clippy `-D warnings`, tests, release build): rc=0 before every commit; after the improve passes it ran 113 passed, 0 failed, 3 ignored ● (see `.full-send/LEDGER.md` for the run). Baseline at `ae8c170` before any change: rc=0, 84 passed ●.
 - **Long tests** `cargo test --workspace --release --locked -- --ignored`: rc=0, 3 passed at `2ebcff5` and again at `7a94e06` (ledger R7) ● (power-loss sweep over every byte of the WAL tail, 83 s; HNSW recall on 10,000 × 384; encrypted batch of 200 blocks in 249 ms, with the machine at load average 48 or more. The earlier quiet-machine figure was 0.10–0.14 s ◆).
 - **Known weakness of the gate:** two tests assert wall-clock bounds (`durability::sequential_encrypted_put_scales` under 60 s, `integration::sequential_single_put_scales_without_quadratic_stall` under 10 s). They passed in seven gates and failed three times on a docs-only diff while the load average was 76 to 333 ● (179 s, 42.7 s and 12.4 s). Run alone, the integration one takes 3.3 to 3.7 s ●. They measure contention as well as the code; I left them unchanged.
 - **README quickstart**: `crates/wdbx-cli/tests/readme_quickstart.rs` runs the README block on every gate ●. Also run by hand against `target/release/wdbx`: exit 0 ●.
@@ -48,6 +48,10 @@ Commits on `task/wdbx-finish`, each gated before it was made:
 | final code commit of the run | `verify` refuses an empty or past-head range; a directory needs `wal/` and `keys.cbor` to count as a store; every read command tested on a replica directory | Audit round 3: `verify --from 2 --to 1` printed `"ok": true` after checking nothing ●. |
 | `2881c67` | Full-send run record (finish) | |
 | `690b060` | Improve I1: a failed checkpoint no longer fails a committed write (`Db::last_checkpoint_error`, additive); I2: blob GC collects crash-leftover `*.tmp` files | Fresh bug review: a retry after the false error would write the block twice. |
+| `5f7a045` | Improve I6, I7: key revocation is one-way (rotating after a revoke kept the old key revoked; a second revoke cannot clear `compromised` or move the time later) | Workflow review (7 finders, 2 refuting skeptics per finding): revoked-key blocks checked `Valid` again ●. |
+| `352fac5` | Improve I8: open loads a checkpoint only if its head hash matches this store's WAL record at its seq | A checkpoint copied from another store was loaded as this store's state ●. |
+| `17ea88e` | Improve I9: approximate search widens its beam so deleted nearest nodes cannot starve the result | 0 hits for k=1 with 18 live blocks ●. |
+| `545dac3`, `7ba6c95` | Improve I11: `wdbxd` shuts down while a replica's WAL stream is open | Shutdown waited forever ●. `545dac3` was committed with a failing gate (one clippy lint); `7ba6c95` fixes it and passes. |
 | `1098b42` | Improve I5: `token authorize`/`revoke` hold a lock on `<allowlist>.lock` while they rewrite the allowlist; `revoke` of an absent key no longer writes the file | 16 concurrent `authorize` calls failed with `File exists` or lost keys, 3 of 3 runs ●. |
 | `bf93ef9` | Improve I3: `dump` lists the whole log and rejects bad ranges; I4: `replication-key` refuses a missing store | `dump` stopped at 100 records silently; a mistyped `--data-dir` got a freshly minted key ●. |
 
@@ -60,7 +64,15 @@ Benchmarks in `docs/BENCHMARKS.md` were regenerated at `9b3163a` once the machin
 ## Next steps
 
 1. None required. Under "/full-send DO EVERYTHING" local `main` is fast-forwarded to this branch (ledger assumption A2); undo with `git branch -f main ae8c170`.
-2. Optional, only when a consumer needs them (from "Not implemented" in `docs/SPEC-COVERAGE.md`): evidence-weighted `retrieve` from the CLI, a persistent token replay cache, parallel HNSW build, shipping sealed-text keys to replicas, TLS and failover. The last three change the architecture and need Donald's decision first.
+2. Seven more defects confirmed by the 2026-11-24 workflow review (each survived two refuting skeptics), not fixed in this run because full send takes at most five per pass:
+   - `KeyRegistry::load_or_create` does not refuse a group/world-readable `keys.cbor` (it holds the node signing secret); every other secret file is checked.
+   - `wdbx-client` maps every gRPC `ResourceExhausted` to `TableCapacityExceeded`, so a message-size error is mislabelled.
+   - The server's `Verify` RPC does not validate its range (the CLI now does).
+   - Revoking a client key does not end that client's already-open WAL stream.
+   - Concurrent `put_blob` of identical bytes can race on the shared `<digest>.tmp` name.
+   - `CheckAnomaly`'s `sample_k` from the wire is unbounded (all-pairs cost).
+   - `wdbxd --leader-pubkey` without `--replica-of` starts as a writable leader.
+3. Optional, only when a consumer needs them (from "Not implemented" in `docs/SPEC-COVERAGE.md`): evidence-weighted `retrieve` from the CLI, a persistent token replay cache, parallel HNSW build, shipping sealed-text keys to replicas, TLS and failover. The last three change the architecture and need Donald's decision first.
 
 ## Blocked on Donald
 
