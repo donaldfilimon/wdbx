@@ -80,7 +80,7 @@ fn map_err(e: wdbx::WdbxError) -> Status {
             Status::already_exists(format!("duplicate_pattern:{t}"))
         }
         wdbx::WdbxError::TableCapacityExceeded { table, capacity } => {
-            Status::resource_exhausted(format!("{table}:{capacity}"))
+            Status::resource_exhausted(format!("table_capacity:{table}:{capacity}"))
         }
         wdbx::WdbxError::ScopeDenied(m) => Status::permission_denied(m),
         wdbx::WdbxError::ReadOnly(m) => {

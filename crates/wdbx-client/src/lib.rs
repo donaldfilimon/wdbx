@@ -208,7 +208,10 @@ fn map_status(s: tonic::Status) -> WdbxError {
             }
         }
         tonic::Code::ResourceExhausted => {
-            if let Some((table, cap_str)) = msg.rsplit_once(':')
+            // Only the server's own table-capacity shape is a full table; anything else
+            // (for example a transport message-size limit) keeps its real meaning.
+            if let Some(rest) = msg.strip_prefix("table_capacity:")
+                && let Some((table, cap_str)) = rest.rsplit_once(':')
                 && let Ok(capacity) = cap_str.parse::<usize>()
             {
                 WdbxError::TableCapacityExceeded {
@@ -216,10 +219,9 @@ fn map_status(s: tonic::Status) -> WdbxError {
                     capacity,
                 }
             } else {
-                WdbxError::TableCapacityExceeded {
-                    table: msg.to_owned(),
-                    capacity: 0,
-                }
+                WdbxError::Io(std::io::Error::other(format!(
+                    "gRPC resource exhausted: {msg}"
+                )))
             }
         }
         tonic::Code::PermissionDenied => WdbxError::ScopeDenied(msg.to_owned()),
@@ -588,5 +590,34 @@ pub async fn run_replica(
                     .map_err(|e| WdbxError::Io(std::io::Error::other(e.to_string())))??;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod status_tests {
+    use super::*;
+
+    #[test]
+    fn only_table_capacity_maps_to_table_capacity_exceeded() {
+        // Table capacity is signalled by the server with its own message shape.
+        let cap = map_status(tonic::Status::resource_exhausted(
+            "table_capacity:patterns:20",
+        ));
+        assert!(
+            matches!(&cap, WdbxError::TableCapacityExceeded { table, capacity: 20 } if table == "patterns"),
+            "{cap:?}"
+        );
+        // A transport message-size refusal is not a full table.
+        let big = map_status(tonic::Status::resource_exhausted(
+            "Error, message length too large: found 9000000 bytes, the limit is: 4194304 bytes",
+        ));
+        assert!(
+            !matches!(big, WdbxError::TableCapacityExceeded { .. }),
+            "{big:?}"
+        );
+        assert!(
+            big.to_string().contains("message length too large"),
+            "{big}"
+        );
     }
 }
