@@ -701,6 +701,42 @@
           "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.00s"
         ]
       }
+    },
+    {
+      "id": "I8",
+      "text": "Open ignores a checkpoint whose wal_head_hash does not match this store's WAL record at its seq (foreign or stale checkpoints were loaded as the store's state)",
+      "check": "cargo test -p wdbx --locked --test durability checkpoint_from_a_different_history",
+      "status": "done",
+      "at": "2026-11-24T12:39:21+00:00",
+      "baseline": {
+        "command": "cargo test -p wdbx --locked --test durability checkpoint_from_a_different_history",
+        "exit_code": 101,
+        "at": "2026-11-24T12:39:20+00:00",
+        "tail": [
+          "",
+          "",
+          "failures:",
+          "    checkpoint_from_a_different_history_is_not_loaded",
+          "",
+          "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 25 filtered out; finished in 0.07s",
+          "",
+          "error: test failed, to rerun pass `-p wdbx --test durability`"
+        ]
+      },
+      "evidence": {
+        "command": "cargo test -p wdbx --locked --test durability checkpoint_from_a_different_history",
+        "exit_code": 0,
+        "at": "2026-11-24T12:42:55+00:00",
+        "tail": [
+          "Finished `test` profile [unoptimized + debuginfo] target(s) in 0.33s",
+          "     Running tests/durability.rs (target/debug/build/wdbx/e1bed7933d10ef07/out/durability-e1bed7933d10ef07)",
+          "",
+          "running 1 test",
+          "test checkpoint_from_a_different_history_is_not_loaded ... ok",
+          "",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 25 filtered out; finished in 0.11s"
+        ]
+      }
     }
   ],
   "runs": [
@@ -745,5 +781,5 @@
       ]
     }
   ],
-  "updated": "2026-11-24T12:38:45+00:00"
+  "updated": "2026-11-24T12:42:56+00:00"
 }

@@ -54,6 +54,14 @@ pub fn save_checkpoint(dir: &Path, snap: &Snapshot) -> Result<PathBuf> {
 }
 
 pub fn load_latest_checkpoint(dir: &Path) -> Result<Option<Checkpoint>> {
+    load_latest_checkpoint_where(dir, |_| true)
+}
+
+/// The newest intact checkpoint that `accept` agrees with; older ones are tried in turn.
+pub fn load_latest_checkpoint_where(
+    dir: &Path,
+    accept: impl Fn(&Checkpoint) -> bool,
+) -> Result<Option<Checkpoint>> {
     if !dir.exists() {
         return Ok(None);
     }
@@ -77,14 +85,17 @@ pub fn load_latest_checkpoint(dir: &Path) -> Result<Option<Checkpoint>> {
             if let Ok(body_bytes) = to_canonical_bytes(&(&ckpt.blocks, &ckpt.pattern_tables)) {
                 let actual: [u8; 32] = Sha256::digest(&body_bytes).into();
                 if actual == ckpt.payload_sha256 {
-                    return Ok(Some(ckpt));
+                    if accept(&ckpt) {
+                        return Ok(Some(ckpt));
+                    }
+                    continue;
                 }
             }
             if ckpt.pattern_tables.is_empty()
                 && let Ok(legacy_bytes) = to_canonical_bytes(&ckpt.blocks)
             {
                 let legacy_actual: [u8; 32] = Sha256::digest(&legacy_bytes).into();
-                if legacy_actual == ckpt.payload_sha256 {
+                if legacy_actual == ckpt.payload_sha256 && accept(&ckpt) {
                     return Ok(Some(ckpt));
                 }
             }

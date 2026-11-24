@@ -4,7 +4,7 @@ use crate::anomaly::{AnomalyReport, detect_l2_anomaly};
 use crate::approx::{ApproxCache, SearchMode};
 use crate::blobs::BlobStore;
 use crate::cbor::{CANONICAL_PROFILE_ID, from_canonical_bytes, to_canonical_bytes};
-use crate::checkpoint::{load_latest_checkpoint, save_checkpoint};
+use crate::checkpoint::{Checkpoint, load_latest_checkpoint_where, save_checkpoint};
 use crate::crypto::{
     KeyCheckOutcome, KeyRecord, KeyRegistry, NodeSigner, SealedPayload, encrypt_with_new_key,
 };
@@ -178,10 +178,19 @@ impl Db {
                 .any(|r| r.seq > ckpt_seq && r.kind == WalKind::RevertGlobal)
         };
 
-        if let Some(ckpt) = load_latest_checkpoint(&ckpt_dir)?
-            && ckpt.seq <= wal.head_seq
-            && !has_global_revert_after_ckpt(ckpt.seq)
-        {
+        // A checkpoint is only a shortcut through this store's own WAL: it must end exactly at a
+        // record of that WAL (same seq, same chained hash). One copied from another store, or one
+        // that outlived a crash which lost the WAL tail it described, is skipped.
+        let matches_wal = |ckpt: &Checkpoint| -> bool {
+            ckpt.seq <= wal.head_seq
+                && !has_global_revert_after_ckpt(ckpt.seq)
+                && (ckpt.seq == 0
+                    || records
+                        .iter()
+                        .find(|r| r.seq == ckpt.seq)
+                        .is_some_and(|r| r.hash == ckpt.wal_head_hash))
+        };
+        if let Some(ckpt) = load_latest_checkpoint_where(&ckpt_dir, matches_wal)? {
             for blk in ckpt.blocks {
                 snap.apply_put(blk)?;
             }

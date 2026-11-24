@@ -2,7 +2,7 @@
 
 Goal: DO EVERYTHING AND SHOW ALL (full-send on wdbx; earlier brief in this session: Finish wdbx. Continue from any existing branch and docs/STATUS.md. 1. Work out what it is and summarize it at the top of STATUS.md. 2. Get it building and tested, with a README quickstart that works. 3. Rules: own task/ branch, failing test first, full build/fmt/lint (-D warnings)/test gate before each commit, small commits, no push/force/reset/delete, tag numbers measured vs from a log. 4. Keep STATUS.md current with questions for Donald. 5. Use superpowers and Rust skills. 6. Stop and ask before architecture changes or secrets.)
 
-Created 2026-11-24T08:24:22+00:00 · updated 2026-11-24T12:38:45+00:00
+Created 2026-11-24T08:24:22+00:00 · updated 2026-11-24T12:42:56+00:00
 
 ## Requirements
 
@@ -46,6 +46,7 @@ Created 2026-11-24T08:24:22+00:00 · updated 2026-11-24T12:38:45+00:00
 - **I5** [done] Concurrent wdbx token authorize/revoke calls no longer race on authorized_keys.cbor (lost updates on the security allowlist, spurious File exists errors) (`cargo test -p wdbx-cli --locked --test cli concurrent_token_authorizations`)
 - **I6** [done] Rotating after revoking the active key keeps the old key revoked (rotate overwrote Revoked with Rotated, making revoked-key blocks valid again) (`cargo test -p wdbx --locked --test key_registry rotating_after_revoking`)
 - **I7** [done] A second revocation never clears 'compromised' or moves revoked_at later (`cargo test -p wdbx --locked --test key_registry a_second_revocation_never_clears`)
+- **I8** [done] Open ignores a checkpoint whose wal_head_hash does not match this store's WAL record at its seq (foreign or stale checkpoints were loaded as the store's state) (`cargo test -p wdbx --locked --test durability checkpoint_from_a_different_history`)
 
 ## Runs
 

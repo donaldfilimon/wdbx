@@ -636,3 +636,49 @@ fn blob_gc_collects_old_temp_files_left_by_a_crash() {
         "a young unreferenced blob stays"
     );
 }
+
+/// A checkpoint only shortens replay: it must describe this store's own WAL. One whose
+/// `wal_head_hash` does not match the WAL record at its seq (copied from another store, or
+/// surviving a crash that lost the WAL tail it described) must be ignored, not loaded.
+#[test]
+fn checkpoint_from_a_different_history_is_not_loaded() {
+    let a = tempfile::tempdir().unwrap();
+    let b = tempfile::tempdir().unwrap();
+    let no_auto = || DbOptions {
+        checkpoint_interval: 0,
+        ..opts()
+    };
+    let (b_ids, b_head) = {
+        let db_a = Db::open(a.path(), no_auto()).unwrap();
+        let db_b = Db::open(b.path(), no_auto()).unwrap();
+        for i in 0..5 {
+            db_a.put_block(BlockDraft::simple("c", format!("a-{i}"), i))
+                .unwrap();
+        }
+        let ids: Vec<_> = (0..5)
+            .map(|i| {
+                db_b.put_block(BlockDraft::simple("c", format!("b-{i}"), i))
+                    .unwrap()
+                    .block_id
+            })
+            .collect();
+        db_a.checkpoint_now().unwrap();
+        (ids, db_b.wal_head())
+    };
+    let ckpt_b = b.path().join("checkpoints");
+    fs::create_dir_all(&ckpt_b).unwrap();
+    for entry in fs::read_dir(a.path().join("checkpoints")).unwrap() {
+        let p = entry.unwrap().path();
+        fs::copy(&p, ckpt_b.join(p.file_name().unwrap())).unwrap();
+    }
+
+    let db_b = Db::open(b.path(), no_auto()).unwrap();
+
+    assert_eq!(db_b.wal_head(), b_head, "head comes from B's own WAL");
+    assert_eq!(db_b.stats().wal_head_hash, b_head.1);
+    for id in &b_ids {
+        assert!(db_b.get(id).is_some(), "B's block is visible");
+    }
+    assert_eq!(db_b.stats().total_blocks, 5, "no blocks from A");
+    assert!(db_b.verify(None).unwrap().ok);
+}
