@@ -1081,6 +1081,28 @@
           "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 24 filtered out; finished in 1.97s"
         ]
       }
+    },
+    {
+      "id": "I19",
+      "text": "Make the sequential-put scaling test load-insensitive (first vs last 2k chunk ratio, not a 10s wall clock); baseline gate failed on it at load avg 315 (14.6s)",
+      "check": "cargo test -p wdbx --test integration --locked sequential_single_put_scales",
+      "status": "done",
+      "at": "2026-11-24T16:31:42+00:00",
+      "evidence": {
+        "command": "cargo test -p wdbx --test integration --locked sequential_single_put_scales",
+        "exit_code": 0,
+        "at": "2026-11-24T16:33:28+00:00",
+        "tail": [
+          "Compiling wdbx v0.1.0 (/Users/donald/sources/repos/wdbx/crates/wdbx)",
+          "    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.27s",
+          "     Running tests/integration.rs (target/debug/build/wdbx/91d23e37d95dc57b/out/integration-91d23e37d95dc57b)",
+          "",
+          "running 1 test",
+          "test sequential_single_put_scales_without_quadratic_stall ... ok",
+          "",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 16 filtered out; finished in 6.85s"
+        ]
+      }
     }
   ],
   "runs": [
@@ -1165,7 +1187,16 @@
       "commits": [
         "1d090eb,1ce536b,2d9dd0c,58f48d4"
       ]
+    },
+    {
+      "at": "2026-11-24T16:33:38+00:00",
+      "mode": "improve",
+      "harness": "claude-code",
+      "summary": "I19: load-insensitive scaling test; baseline gate failed on wall-clock flake under load",
+      "commits": [
+        "4d51ea4"
+      ]
     }
   ],
-  "updated": "2026-11-24T15:10:40+00:00"
+  "updated": "2026-11-24T16:33:38+00:00"
 }
