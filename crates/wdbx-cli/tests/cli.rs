@@ -310,3 +310,37 @@ fn every_read_command_works_on_a_replica_directory() {
         );
     }
 }
+
+#[test]
+fn dump_lists_the_whole_log_by_default_and_rejects_an_inverted_range() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = dir.path().join("store");
+    let items: Vec<String> = (0..150)
+        .map(|i| format!(r#"{{"collection": "n", "text": "note {i}"}}"#))
+        .collect();
+    stdout_json(&wdbx(
+        &store,
+        &["put-batch"],
+        Some(&format!("[{}]", items.join(","))),
+    ));
+
+    let all = wdbx(&store, &["dump"], None);
+    assert!(all.status.success());
+    assert_eq!(String::from_utf8_lossy(&all.stdout).lines().count(), 150);
+
+    let inverted = wdbx(&store, &["dump", "--from", "5", "--to", "1"], None);
+    assert_eq!(inverted.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&inverted.stderr).contains("range"));
+}
+
+#[test]
+fn replication_key_on_a_missing_store_fails_and_creates_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = dir.path().join("typo");
+
+    let out = wdbx(&store, &["replication-key"], None);
+
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("no WDBX store"));
+    assert!(!store.exists(), "created {}", store.display());
+}

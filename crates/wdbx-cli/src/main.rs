@@ -68,8 +68,9 @@ enum Cmd {
     Dump {
         #[arg(long, default_value_t = 1)]
         from: u64,
-        #[arg(long, default_value_t = 100)]
-        to: u64,
+        /// Last seq to list (default: the head, so the whole log).
+        #[arg(long)]
+        to: Option<u64>,
     },
     /// Return the store (or one collection) to its state at `seq` by appending a signed record.
     Rewind {
@@ -208,6 +209,9 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
             let id = if dir.join("replication.key").exists() {
                 wdbx::replica::ReplicationIdentity::load_or_create(&dir)?
             } else {
+                // Only a real leader store gets a key: a mistyped --data-dir is an error, and a
+                // replica's directory is refused by the writable open.
+                open_existing_store(&dir)?;
                 let _db = Db::open(&dir, DbOptions::default())?;
                 wdbx::replica::ReplicationIdentity::load_or_create(&dir)?
             };
@@ -223,6 +227,14 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
         }
         Cmd::Dump { from, to } => {
             let db = open_existing_store(&dir)?;
+            let head = db.stats().head_seq;
+            let to = to.unwrap_or(head);
+            if head > 0 && (from == 0 || from > to || to > head) {
+                return Err(format!(
+                    "dump range {from}..={to} is empty or past the head (seqs run 1..={head})"
+                )
+                .into());
+            }
             let recs = db.records_slice(from, to)?;
             for r in recs {
                 println!(

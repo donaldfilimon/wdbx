@@ -526,7 +526,7 @@
       "id": "I3",
       "text": "wdbx dump lists the whole log by default (was the first 100 records) and rejects an inverted or past-head range",
       "check": "cargo test -p wdbx-cli --locked --test cli dump_lists_the_whole_log",
-      "status": "proposed",
+      "status": "done",
       "at": "2026-11-24T09:31:10+00:00",
       "baseline": {
         "command": "cargo test -p wdbx-cli --locked --test cli dump_lists_the_whole_log",
@@ -542,13 +542,28 @@
           "",
           "error: test failed, to rerun pass `-p wdbx-cli --test cli`"
         ]
+      },
+      "evidence": {
+        "command": "cargo test -p wdbx-cli --locked --test cli dump_lists_the_whole_log",
+        "exit_code": 0,
+        "at": "2026-11-24T09:36:24+00:00",
+        "tail": [
+          "Compiling wdbx-cli v0.1.0 (/Users/donald/sources/repos/wdbx/crates/wdbx-cli)",
+          "    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.51s",
+          "     Running tests/cli.rs (target/debug/build/wdbx-cli/f9307b52efc6c7fb/out/cli-f9307b52efc6c7fb)",
+          "",
+          "running 1 test",
+          "test dump_lists_the_whole_log_by_default_and_rejects_an_inverted_range ... ok",
+          "",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 15 filtered out; finished in 0.27s"
+        ]
       }
     },
     {
       "id": "I4",
       "text": "wdbx replication-key on a missing store fails instead of creating a store and minting a key",
       "check": "cargo test -p wdbx-cli --locked --test cli replication_key_on_a_missing_store",
-      "status": "proposed",
+      "status": "done",
       "at": "2026-11-24T09:31:10+00:00",
       "baseline": {
         "command": "cargo test -p wdbx-cli --locked --test cli replication_key_on_a_missing_store",
@@ -563,6 +578,20 @@
           "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 15 filtered out; finished in 0.16s",
           "",
           "error: test failed, to rerun pass `-p wdbx-cli --test cli`"
+        ]
+      },
+      "evidence": {
+        "command": "cargo test -p wdbx-cli --locked --test cli replication_key_on_a_missing_store",
+        "exit_code": 0,
+        "at": "2026-11-24T09:36:25+00:00",
+        "tail": [
+          "Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s",
+          "     Running tests/cli.rs (target/debug/build/wdbx-cli/f9307b52efc6c7fb/out/cli-f9307b52efc6c7fb)",
+          "",
+          "running 1 test",
+          "test replication_key_on_a_missing_store_fails_and_creates_nothing ... ok",
+          "",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 15 filtered out; finished in 0.16s"
         ]
       }
     }
@@ -589,5 +618,5 @@
       ]
     }
   ],
-  "updated": "2026-11-24T09:35:30+00:00"
+  "updated": "2026-11-24T09:36:25+00:00"
 }
