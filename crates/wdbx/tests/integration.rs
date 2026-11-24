@@ -509,18 +509,26 @@ fn sequential_single_put_scales_without_quadratic_stall() {
     )
     .unwrap();
 
-    let t0 = std::time::Instant::now();
+    // Compare the first and last 2k writes of the same run instead of a fixed
+    // wall-clock budget: a quadratic stall makes the last chunk several times
+    // slower than the first, while machine load slows both chunks alike.
+    let mut chunk_times = Vec::new();
+    let mut t0 = std::time::Instant::now();
     for i in 0..10_000usize {
         let mut d = BlockDraft::simple("scale", format!("s-{i}"), i as i64);
         d.state_summary.reservoir_embedding = Some(vec![(i % 97) as f32 * 0.01; 64]);
         d.state_summary.embedder_id = Some("e64".into());
         db.put_block(d).unwrap();
+        if (i + 1) % 2_000 == 0 {
+            chunk_times.push(t0.elapsed());
+            t0 = std::time::Instant::now();
+        }
     }
-    let elapsed = t0.elapsed();
     assert_eq!(db.stats().total_blocks, 10_000);
+    let (first, last) = (chunk_times[0], chunk_times[chunk_times.len() - 1]);
     assert!(
-        elapsed.as_secs_f64() < 10.0,
-        "10k sequential put_block took {elapsed:?} (expected O(1) per-write clone)"
+        last.as_secs_f64() < first.as_secs_f64() * 5.0 + 0.5,
+        "last 2k put_block took {last:?} vs first 2k {first:?} (expected O(1) per-write clone)"
     );
 }
 
