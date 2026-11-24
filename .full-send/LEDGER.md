@@ -2,7 +2,7 @@
 
 Goal: DO EVERYTHING AND SHOW ALL (full-send on wdbx; earlier brief in this session: Finish wdbx. Continue from any existing branch and docs/STATUS.md. 1. Work out what it is and summarize it at the top of STATUS.md. 2. Get it building and tested, with a README quickstart that works. 3. Rules: own task/ branch, failing test first, full build/fmt/lint (-D warnings)/test gate before each commit, small commits, no push/force/reset/delete, tag numbers measured vs from a log. 4. Keep STATUS.md current with questions for Donald. 5. Use superpowers and Rust skills. 6. Stop and ask before architecture changes or secrets.)
 
-Created 2026-11-24T08:24:22+00:00 · updated 2026-11-24T16:33:38+00:00
+Created 2026-11-24T08:24:22+00:00 · updated 2026-11-24T16:44:16+00:00
 
 ## Requirements
 
@@ -27,6 +27,7 @@ Created 2026-11-24T08:24:22+00:00 · updated 2026-11-24T16:33:38+00:00
 | R17 | done | verify refuses a range that is empty, inverted or past the head | `cargo test -p wdbx-cli --locked --test cli verify_rejects_a_range_that_checks_nothing` | exit 0 at 2026-11-24T15:10:32+00:00 |
 | R18 | done | A directory with only an empty wal/ is not treated as a store (no key material written by a read) | `cargo test -p wdbx-cli --locked --test cli a_directory_with_only_an_empty_wal` | exit 0 at 2026-11-24T15:10:32+00:00 |
 | R19 | done | Every read command (stats, verify, dump, at, search) works on a replica directory | `cargo test -p wdbx-cli --locked --test cli every_read_command_works_on_a_replica` | exit 0 at 2026-11-24T15:10:32+00:00 |
+| R20 | done | The sequential-put scaling test catches a per-write cost that grows with block count (code-review finding on I19: the 5x+0.5s rule passed a 9x slowdown on a fast machine); early/late chunk minima, late < 3x early + 20ms | `CARGO_BUILD_JOBS=1 cargo test -q -p wdbx --test integration sequential_single_put_scales` | exit 0 at 2026-11-24T16:44:02+00:00 |
 
 ## Assumptions
 

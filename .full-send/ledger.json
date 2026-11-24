@@ -404,6 +404,24 @@
           "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 16 filtered out; finished in 0.07s"
         ]
       }
+    },
+    {
+      "id": "R20",
+      "text": "The sequential-put scaling test catches a per-write cost that grows with block count (code-review finding on I19: the 5x+0.5s rule passed a 9x slowdown on a fast machine); early/late chunk minima, late < 3x early + 20ms",
+      "check": "CARGO_BUILD_JOBS=1 cargo test -q -p wdbx --test integration sequential_single_put_scales",
+      "source": "audit",
+      "status": "done",
+      "added": "2026-11-24T16:44:02+00:00",
+      "evidence": {
+        "command": "CARGO_BUILD_JOBS=1 cargo test -q -p wdbx --test integration sequential_single_put_scales",
+        "exit_code": 0,
+        "at": "2026-11-24T16:44:02+00:00",
+        "tail": [
+          "running 1 test",
+          ".",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 16 filtered out; finished in 11.77s"
+        ]
+      }
     }
   ],
   "assumptions": [
@@ -1198,5 +1216,5 @@
       ]
     }
   ],
-  "updated": "2026-11-24T16:33:38+00:00"
+  "updated": "2026-11-24T16:44:16+00:00"
 }

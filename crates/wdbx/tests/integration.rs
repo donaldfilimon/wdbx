@@ -509,9 +509,11 @@ fn sequential_single_put_scales_without_quadratic_stall() {
     )
     .unwrap();
 
-    // Compare the first and last 2k writes of the same run instead of a fixed
-    // wall-clock budget: a quadratic stall makes the last chunk several times
-    // slower than the first, while machine load slows both chunks alike.
+    // Compare early and late 2k-write chunks of the same run instead of a fixed
+    // wall-clock budget: machine load slows both ends alike, while a per-write
+    // cost that grows with the block count (a quadratic stall) makes the late
+    // chunks about 7x the early ones (average index ~7k vs ~1k). Taking the
+    // fastest of each pair absorbs a one-off load spike.
     let mut chunk_times = Vec::new();
     let mut t0 = std::time::Instant::now();
     for i in 0..10_000usize {
@@ -525,10 +527,12 @@ fn sequential_single_put_scales_without_quadratic_stall() {
         }
     }
     assert_eq!(db.stats().total_blocks, 10_000);
-    let (first, last) = (chunk_times[0], chunk_times[chunk_times.len() - 1]);
+    let n = chunk_times.len();
+    let early = chunk_times[0].min(chunk_times[1]).as_secs_f64();
+    let late = chunk_times[n - 2].min(chunk_times[n - 1]).as_secs_f64();
     assert!(
-        last.as_secs_f64() < first.as_secs_f64() * 5.0 + 0.5,
-        "last 2k put_block took {last:?} vs first 2k {first:?} (expected O(1) per-write clone)"
+        late < early * 3.0 + 0.02,
+        "late 2k put_block chunks took {late:.3}s vs early {early:.3}s ({chunk_times:?}); expected O(1) per-write clone"
     );
 }
 
