@@ -52,6 +52,7 @@ Commits on `task/wdbx-finish`, each gated before it was made:
 | `352fac5` | Improve I8: open loads a checkpoint only if its head hash matches this store's WAL record at its seq | A checkpoint copied from another store was loaded as this store's state ●. |
 | `17ea88e` | Improve I9: approximate search widens its beam so deleted nearest nodes cannot starve the result | 0 hits for k=1 with 18 live blocks ●. |
 | `545dac3`, `7ba6c95` | Improve I11: `wdbxd` shuts down while a replica's WAL stream is open | Shutdown waited forever ●. `545dac3` was committed with a failing gate (one clippy lint); `7ba6c95` fixes it and passes. |
+| `afae932` | The SIGTERM smoke test waits for the socket to become 0600 instead of racing the chmod | It failed in 1 of 4 runs (mode 755 in the documented bind-then-chmod window) ●. |
 | `1098b42` | Improve I5: `token authorize`/`revoke` hold a lock on `<allowlist>.lock` while they rewrite the allowlist; `revoke` of an absent key no longer writes the file | 16 concurrent `authorize` calls failed with `File exists` or lost keys, 3 of 3 runs ●. |
 | `bf93ef9` | Improve I3: `dump` lists the whole log and rejects bad ranges; I4: `replication-key` refuses a missing store | `dump` stopped at 100 records silently; a mistyped `--data-dir` got a freshly minted key ●. |
 
