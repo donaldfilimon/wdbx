@@ -42,14 +42,11 @@ The full commit list with one line each is in `HANDOFF.md` ("Commits, in order")
 
 In order; details and file locations in `HANDOFF.md` ("What's left").
 
-1. Fix the seven defects confirmed by the workflow review, one test-first commit each:
-   - `keys.cbor` permissions not checked on open.
+1. Fix the four remaining defects (of seven confirmed by the workflow review; `keys.cbor` permissions, the `Verify` RPC range and `--leader-pubkey` without `--replica-of` were fixed 2026-11-24 in `e5f787a`, `7914f29`, `ea7309e`), one test-first commit each:
    - A revoked client key keeps its open WAL stream.
-   - The `Verify` RPC doesn't validate its range.
    - The client mislabels `ResourceExhausted` as `TableCapacityExceeded`.
    - `CheckAnomaly`'s `sample_k` is unbounded.
    - Identical concurrent `put_blob` calls race on the temp name.
-   - `--leader-pubkey` without `--replica-of` starts a writable leader.
 2. Dependents re-gate against the final wdbx `main` (their owners).
 3. Known gate weaknesses: two wall-clock tests fail on an overloaded machine; no test shows which checkpoint `Db::open` loaded.
 4. Low-value items left on purpose, and the e2e harness's contract fixes (harness owner).

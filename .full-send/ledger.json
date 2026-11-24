@@ -822,6 +822,115 @@
           "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.08s"
         ]
       }
+    },
+    {
+      "id": "I12",
+      "text": "KeyRegistry::load_or_create refuses a group/world-readable keys.cbor (holds the node signing secret)",
+      "check": "cargo test -p wdbx --locked --test key_registry a_group_or_world",
+      "status": "done",
+      "at": "2026-11-24T13:56:09+00:00",
+      "baseline": {
+        "command": "cargo test -p wdbx --locked --test key_registry a_group_or_world",
+        "exit_code": 101,
+        "at": "2026-11-24T13:56:07+00:00",
+        "tail": [
+          "",
+          "",
+          "failures:",
+          "    a_group_or_world_readable_key_store_is_refused",
+          "",
+          "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.02s",
+          "",
+          "error: test failed, to rerun pass `-p wdbx --test key_registry`"
+        ]
+      },
+      "evidence": {
+        "command": "cargo test -p wdbx --locked --test key_registry a_group_or_world",
+        "exit_code": 0,
+        "at": "2026-11-24T14:04:19+00:00",
+        "tail": [
+          "Compiling wdbx v0.1.0 (/Users/donald/sources/repos/wdbx/crates/wdbx)",
+          "    Finished `test` profile [unoptimized + debuginfo] target(s) in 6.69s",
+          "     Running tests/key_registry.rs (target/debug/build/wdbx/489545b2c8a98855/out/key_registry-489545b2c8a98855)",
+          "",
+          "running 1 test",
+          "test a_group_or_world_readable_key_store_is_refused ... ok",
+          "",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.02s"
+        ]
+      }
+    },
+    {
+      "id": "I13",
+      "text": "Verify RPC rejects an empty, inverted or past-head range like the CLI does",
+      "check": "cargo test -p wdbx-client --locked --test uds_roundtrip verify_rpc_rejects",
+      "status": "done",
+      "at": "2026-11-24T13:56:41+00:00",
+      "baseline": {
+        "command": "cargo test -p wdbx-client --locked --test uds_roundtrip verify_rpc_rejects",
+        "exit_code": 101,
+        "at": "2026-11-24T13:56:32+00:00",
+        "tail": [
+          "",
+          "",
+          "failures:",
+          "    verify_rpc_rejects_a_range_that_checks_nothing",
+          "",
+          "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.06s",
+          "",
+          "error: test failed, to rerun pass `-p wdbx-client --test uds_roundtrip`"
+        ]
+      },
+      "evidence": {
+        "command": "cargo test -p wdbx-client --locked --test uds_roundtrip verify_rpc_rejects",
+        "exit_code": 0,
+        "at": "2026-11-24T14:04:26+00:00",
+        "tail": [
+          "Finished `test` profile [unoptimized + debuginfo] target(s) in 0.49s",
+          "     Running tests/uds_roundtrip.rs (target/debug/build/wdbx-client/d393894e5e620012/out/uds_roundtrip-d393894e5e620012)",
+          "",
+          "running 1 test",
+          "test verify_rpc_rejects_a_range_that_checks_nothing ... ok",
+          "",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.14s"
+        ]
+      }
+    },
+    {
+      "id": "I14",
+      "text": "wdbxd --leader-pubkey without --replica-of refuses to start instead of running as a writable leader",
+      "check": "cargo test -p wdbx-server --locked --test wdbxd leader_pubkey_without",
+      "status": "done",
+      "at": "2026-11-24T13:58:05+00:00",
+      "baseline": {
+        "command": "cargo test -p wdbx-server --locked --test wdbxd leader_pubkey_without",
+        "exit_code": 101,
+        "at": "2026-11-24T13:57:40+00:00",
+        "tail": [
+          "",
+          "",
+          "failures:",
+          "    leader_pubkey_without_replica_of_refuses_to_start",
+          "",
+          "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 2 filtered out; finished in 20.03s",
+          "",
+          "error: test failed, to rerun pass `-p wdbx-server --test wdbxd`"
+        ]
+      },
+      "evidence": {
+        "command": "cargo test -p wdbx-server --locked --test wdbxd leader_pubkey_without",
+        "exit_code": 0,
+        "at": "2026-11-24T14:04:27+00:00",
+        "tail": [
+          "Finished `test` profile [unoptimized + debuginfo] target(s) in 0.38s",
+          "     Running tests/wdbxd.rs (target/debug/build/wdbx-server/6816e4e4cdbefb61/out/wdbxd-6816e4e4cdbefb61)",
+          "",
+          "running 1 test",
+          "test leader_pubkey_without_replica_of_refuses_to_start ... ok",
+          "",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.05s"
+        ]
+      }
     }
   ],
   "runs": [
@@ -888,7 +997,16 @@
         "afae932",
         "a371096"
       ]
+    },
+    {
+      "at": "2026-11-24T14:04:43+00:00",
+      "mode": "improve",
+      "harness": "claude-code",
+      "summary": "I12 keys.cbor refused when group/world readable, I13 Verify RPC validates range, I14 wdbxd --leader-pubkey requires --replica-of; 3 kept, 0 rejected; gate 116 passed",
+      "commits": [
+        "e5f787a,7914f29,ea7309e"
+      ]
     }
   ],
-  "updated": "2026-11-24T13:37:30+00:00"
+  "updated": "2026-11-24T14:04:43+00:00"
 }

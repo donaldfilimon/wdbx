@@ -59,7 +59,7 @@ Public API changes are additive only: `wdbx::replica::ReplicaConfig::load`, `wdb
 
 ## What's left, in order
 
-1. **Seven defects confirmed by a read-only workflow review** (7 finders, 2 refuting skeptics per finding; each survived both). Not fixed because full send takes at most five per pass. Highest value first:
+1. **Four of seven defects remain** (items 1, 3 and 7 below were fixed by `claude rsi/0fd756eb` at `e5f787a`, `7914f29`, `ea7309e`; `./check.sh` rc=0, 116 passed ● on that tree; the first two gate attempts failed once on a clippy lint in my new test and once on the known wall-clock test at load 114). Original list, from a read-only workflow review (7 finders, 2 refuting skeptics per finding; each survived both). Not fixed because full send takes at most five per pass. Highest value first:
    1. `KeyRegistry::load_or_create` (`crates/wdbx/src/crypto.rs`) accepts a group/world-readable `keys.cbor`, which holds the node signing secret; every other secret file is refused when too open.
    2. Revoking a client key does not end that client's already-open `StreamWal` (`crates/wdbx-server/src/lib.rs`, token checked only when the stream starts).
    3. The `Verify` RPC does not validate its range (`crates/wdbx-server/src/lib.rs`); the CLI does since `441f09f`.
