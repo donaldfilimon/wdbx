@@ -21,7 +21,7 @@ Five crates, about 15,700 lines of Rust ●: `wdbx` (core), `wdbx-proto` (gRPC t
 
 ## Current state (2026-11-24, branch `task/wdbx-finish`)
 
-Owner: `claude wdbx/e53d1fda`, on Donald's "Finish wdbx" brief. Work is on branch `task/wdbx-finish` in the single checkout, five commits ahead of `main` (`ae8c170`) plus one docs commit. Nothing is pushed; there is no remote. Plan: `docs/plans/2026-11-23-wdbx-completion.md` (W1–W6, all on `main` ◆ from the previous owner's LOG `done` line).
+Owner: `claude wdbx/e53d1fda`, on Donald's "Finish wdbx" brief. Work is on branch `task/wdbx-finish` in the single checkout, seven commits ahead of `main` (`ae8c170`): five code commits and two docs commits. Nothing is pushed; there is no remote. Plan: `docs/plans/2026-11-23-wdbx-completion.md` (W1–W6, all on `main` ◆ from the previous owner's LOG `done` line).
 
 It builds, the gate passes, and the README quickstart runs as written.
 
@@ -45,13 +45,12 @@ API and dependencies: no dependency or `Cargo.lock` change. One additive public 
 
 The other five open wdbx findings from the cross-repo e2e suite (`~/sources/repos/.work/e2e-suite`, 17/20 on each tier ◆) are harness expectations, not WDBX defects: T1-F01-01/02 and T2-F01-02/03 send drafts without `created_at_utc_ms` or `monotonic_time_range`, which a `BlockDraft` requires; T1-F04-05 expects TCP `Health` without a token, which W4 forbids by design. The harness owner (`antigravity abbey-v1/e94eb9e3`) has been told in the LOG.
 
-Benchmarks in `docs/BENCHMARKS.md` are from `e600c83` ◆ and were not regenerated: the machine ran at load average 48 to 148 ● all session, so new figures would be noise.
+Benchmarks in `docs/BENCHMARKS.md` were regenerated at `9b3163a` once the machine was quiet (load average 5 to 6 ●): 100,000 × 384 exact search 233 QPS on one shard to 508 QPS on ten, HNSW at `ef=64` 2,125 QPS with recall@10 0.946, poison bench 0 invalid blocks accepted ●.
 
 ## Next steps
 
 1. Fast-forward `task/wdbx-finish` into `main` once Donald agrees (see below). It is a plain fast-forward; nothing on `main` has moved.
-2. Regenerate `docs/BENCHMARKS.md` on a quiet machine: `./target/release/wdbx bench --usl --out-doc docs/BENCHMARKS.md`. About 5 minutes; it builds a 100,000 × 384 HNSW graph.
-3. Optional, only when a consumer needs them (from "Not implemented" in `docs/SPEC-COVERAGE.md`): evidence-weighted `retrieve` from the CLI, a persistent token replay cache, parallel HNSW build, shipping sealed-text keys to replicas, TLS and failover. The last three change the architecture and need Donald's decision first.
+2. Optional, only when a consumer needs them (from "Not implemented" in `docs/SPEC-COVERAGE.md`): evidence-weighted `retrieve` from the CLI, a persistent token replay cache, parallel HNSW build, shipping sealed-text keys to replicas, TLS and failover. The last three change the architecture and need Donald's decision first.
 
 ## Blocked on Donald
 
