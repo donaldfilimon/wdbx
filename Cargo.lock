@@ -2018,12 +2018,14 @@ name = "wdbx-server"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "hex",
  "serde",
  "tokio",
  "tokio-stream",
  "tonic",
  "tower",
  "wdbx",
+ "wdbx-client",
  "wdbx-proto",
 ]
 

@@ -89,6 +89,8 @@ enum Cmd {
         #[command(subcommand)]
         cmd: TokenCmd,
     },
+    /// Print this store's replication public key (creating it on first use) for replicas to pin.
+    ReplicationKey,
     PoisonBench,
     PatternBench,
     Bench {
@@ -140,6 +142,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("{}", serde_json::json!({ "removed": removed }));
         }
         Cmd::Token { cmd } => run_token(cmd, &dir)?,
+        Cmd::ReplicationKey => {
+            // Created only under the store lock, so a running wdbxd's key is never replaced.
+            let id = if dir.join("replication.key").exists() {
+                wdbx::replica::ReplicationIdentity::load_or_create(&dir)?
+            } else {
+                let _db = Db::open(&dir, DbOptions::default())?;
+                wdbx::replica::ReplicationIdentity::load_or_create(&dir)?
+            };
+            println!(
+                "{}",
+                serde_json::json!({ "replication_pubkey": hex::encode(id.public_key()) })
+            );
+        }
         Cmd::Stats => {
             let db = Db::open(&dir, DbOptions::default())?;
             let st = db.stats();

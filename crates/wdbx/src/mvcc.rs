@@ -123,14 +123,41 @@ pub struct Db {
     open_report: WalOpenReport,
     recovery: RecoveryReport,
     approx: ApproxCache,
+    replica: Option<[u8; 32]>,
 }
 
 impl Db {
     pub fn open(dir: impl AsRef<Path>, options: DbOptions) -> Result<Self> {
         let dir = dir.as_ref().to_path_buf();
         std::fs::create_dir_all(&dir)?;
+        Self::open_inner(dir, options, false)
+    }
+
+    /// Opens (or creates) a read-only replica of the leader whose replication public key is
+    /// `leader_pubkey`. The pin is persisted; reopening with another key fails. Every write
+    /// method returns `WdbxError::ReadOnly`; state changes only through `apply_replicated`.
+    pub fn open_replica(
+        dir: impl AsRef<Path>,
+        options: DbOptions,
+        leader_pubkey: [u8; 32],
+    ) -> Result<Self> {
+        let dir = dir.as_ref().to_path_buf();
+        std::fs::create_dir_all(&dir)?;
+        let mut db = Self::open_inner(dir, options, true)?;
+        crate::replica::ReplicaConfig::load_or_pin(&db.dir, leader_pubkey)?;
+        db.replica = Some(leader_pubkey);
+        Ok(db)
+    }
+
+    fn open_inner(dir: PathBuf, options: DbOptions, as_replica: bool) -> Result<Self> {
         // Held for the lifetime of `Db`: taken before any file in the store is read or created.
         let lock = DirLock::acquire(&dir.join("wdbx.lock"))?;
+        if !as_replica && dir.join("replica.cbor").exists() {
+            return Err(WdbxError::ReadOnly(format!(
+                "{} is a replica; open it with Db::open_replica",
+                dir.display()
+            )));
+        }
         let wal_dir = dir.join("wal");
         let ckpt_dir = dir.join("checkpoints");
         let keys_path = dir.join("keys.cbor");
@@ -204,6 +231,7 @@ impl Db {
             open_report,
             recovery,
             approx: ApproxCache::default(),
+            replica: None,
         })
     }
 
@@ -212,6 +240,7 @@ impl Db {
     /// snapshot, defines liveness because a rewind can bring a hidden block back. Blobs younger
     /// than `min_age` are kept so an upload awaiting its block is never collected.
     pub fn gc_blobs(&self, min_age: std::time::Duration) -> Result<usize> {
+        self.writable()?;
         let st = self.writer.lock().unwrap();
         let mut erased = std::collections::HashSet::new();
         for r in &st.records {
@@ -237,6 +266,159 @@ impl Db {
         self.blobs.gc_older_than(&live, min_age)
     }
 
+    /// Advances the published snapshot's head to `rec` for records that change no block state
+    /// (key events), so readers, `stats()` and replication see the true WAL head.
+    fn publish_head_locked(&self, rec: &WalRecord) {
+        let mut next = (*self.current.load_full()).clone();
+        next.seq = rec.seq;
+        next.wal_head_hash = rec.hash;
+        self.current.store(Arc::new(next));
+    }
+
+    /// The WAL head `(seq, hash)`: cheap, and always the true end of the log.
+    pub fn wal_head(&self) -> (u64, [u8; 32]) {
+        let st = self.writer.lock().unwrap();
+        (st.wal.head_seq, st.wal.head_hash)
+    }
+
+    pub fn is_replica(&self) -> bool {
+        self.replica.is_some()
+    }
+
+    fn writable(&self) -> Result<()> {
+        if self.replica.is_some() {
+            return Err(WdbxError::ReadOnly("writes must go to the leader".into()));
+        }
+        Ok(())
+    }
+
+    /// Leader: exact on-disk bytes of records starting at `from_seq`, at most `max` records and,
+    /// beyond the first record, at most `max_bytes` in total.
+    pub fn wal_frames(&self, from_seq: u64, max: usize, max_bytes: usize) -> Result<Vec<Vec<u8>>> {
+        let st = self.writer.lock().unwrap();
+        let Ok(start) = usize::try_from(from_seq.saturating_sub(1)) else {
+            return Ok(Vec::new());
+        };
+        let mut out = Vec::new();
+        let mut bytes = 0usize;
+        for rec in st.records.iter().skip(start).take(max) {
+            let f = crate::wal::encode_frame(rec)?;
+            if !out.is_empty() && bytes + f.len() > max_bytes {
+                break;
+            }
+            bytes += f.len();
+            out.push(f);
+        }
+        Ok(out)
+    }
+
+    /// Hash of the record at `seq` (all zeros for seq 0), if it exists.
+    pub fn wal_hash_at(&self, seq: u64) -> Option<[u8; 32]> {
+        if seq == 0 {
+            return Some([0u8; 32]);
+        }
+        let idx = usize::try_from(seq - 1).ok()?;
+        let st = self.writer.lock().unwrap();
+        st.records.get(idx).map(|r| r.hash)
+    }
+
+    /// Public records of every block-signing key this store knows.
+    pub fn key_records(&self) -> Vec<KeyRecord> {
+        let st = self.writer.lock().unwrap();
+        st.keys.list().into_iter().cloned().collect()
+    }
+
+    /// Replica: installs the leader's signed block-key registry (handshake).
+    pub fn install_leader_registry(&self, reg: &crate::replica::SignedRegistry) -> Result<usize> {
+        let pin = self
+            .replica
+            .ok_or_else(|| WdbxError::InvalidArgument("not a replica".into()))?;
+        reg.verify(&pin)?;
+        let mut st = self.writer.lock().unwrap();
+        // A stale (replayed) registry must never undo a rotation, revocation or compromise.
+        let rank = |r: &KeyRecord| -> u8 {
+            match r.status {
+                crate::crypto::KeyStatus::Active => 0,
+                crate::crypto::KeyStatus::Rotated => 1,
+                crate::crypto::KeyStatus::Revoked => 2,
+            }
+            .max(if r.compromised { 3 } else { 0 })
+        };
+        for r in &reg.records {
+            let keep_existing = st
+                .keys
+                .get(&r.key_id)
+                .is_some_and(|cur| rank(cur) > rank(r));
+            if !keep_existing {
+                st.keys.register_external_key(r.clone());
+            }
+        }
+        st.keys.save(&self.dir.join("keys.cbor"))?;
+        Ok(reg.records.len())
+    }
+
+    /// Replica: verifies `frames` against the leader's attestation and the local chain, appends
+    /// them byte-identically and applies them. Rejects the whole batch, before any write, with
+    /// the offending seq. Returns the new head seq.
+    pub fn apply_replicated(
+        &self,
+        frames: &[Vec<u8>],
+        att: &crate::replica::Attestation,
+    ) -> Result<u64> {
+        let pin = self
+            .replica
+            .ok_or_else(|| WdbxError::InvalidArgument("not a replica".into()))?;
+        att.verify(&pin, frames)?;
+        let mut recs = Vec::with_capacity(frames.len());
+        for f in frames {
+            let r = crate::wal::decode_frame(f).map_err(|e| WdbxError::ReplicationRejected {
+                seq: att.seq,
+                detail: e.to_string(),
+            })?;
+            recs.push(r);
+        }
+        let mut st = self.writer.lock().unwrap();
+        let Some(last) = recs.last() else {
+            return Ok(st.wal.head_seq);
+        };
+        if last.seq != att.seq || last.hash != att.head_hash {
+            return Err(WdbxError::ReplicationRejected {
+                seq: last.seq,
+                detail: "attested head does not match the last frame".into(),
+            });
+        }
+        // Apply in memory first; nothing reaches disk unless every record applies.
+        let mut next = (*self.current.load_full()).clone();
+        let first_new = st.records.len();
+        let keys_before = st.keys.clone();
+        st.records.extend(recs);
+        let n = self.options.num_shards;
+        let applied: Result<()> = {
+            let WriterState { records, keys, .. } = &mut *st;
+            records[first_new..]
+                .iter()
+                .try_for_each(|rec| apply_wal_record_to_snapshot(&mut next, rec, records, keys, n))
+        };
+        let persisted = applied.and_then(|()| {
+            let new: Vec<WalRecord> = st.records[first_new..].to_vec();
+            st.wal.append_raw_batch(&new)
+        });
+        if let Err(e) = persisted {
+            let seq = st.records.get(first_new).map(|r| r.seq).unwrap_or(att.seq);
+            st.records.truncate(first_new);
+            st.keys = keys_before;
+            return Err(WdbxError::ReplicationRejected {
+                seq,
+                detail: e.to_string(),
+            });
+        }
+        st.records_since_ckpt += (st.records.len() - first_new) as u64;
+        let head = st.wal.head_seq;
+        self.current.store(Arc::new(next));
+        self.maybe_checkpoint_locked(&mut st)?;
+        Ok(head)
+    }
+
     /// Sealing-key reconciliation performed by the last `open`.
     pub fn recovery_report(&self) -> &RecoveryReport {
         &self.recovery
@@ -260,6 +442,7 @@ impl Db {
     }
 
     pub fn put_blob(&self, media_type: &str, data: &[u8]) -> Result<BlobRef> {
+        self.writable()?;
         self.blobs.put(media_type, data)
     }
 
@@ -268,6 +451,7 @@ impl Db {
         draft: BlockDraft,
         signals: &WriteGateSignals,
     ) -> Result<(WriteGateDecision, Option<WDBXBlock>)> {
+        self.writable()?;
         let decision = evaluate_write_gate(&self.options.write_gate, signals);
         if !decision.accepted {
             return Ok((decision, None));
@@ -277,12 +461,14 @@ impl Db {
     }
 
     pub fn put_block(&self, draft: BlockDraft) -> Result<WDBXBlock> {
+        self.writable()?;
         let mut st = self.writer.lock().unwrap();
         let signer = st.keys.active_signer().clone();
         self.put_block_locked(&mut st, draft, &signer)
     }
 
     pub fn put_blocks_batch(&self, drafts: Vec<BlockDraft>) -> Result<Vec<WDBXBlock>> {
+        self.writable()?;
         if drafts.is_empty() {
             return Ok(Vec::new());
         }
@@ -388,11 +574,13 @@ impl Db {
         draft: BlockDraft,
         signer: &NodeSigner,
     ) -> Result<WDBXBlock> {
+        self.writable()?;
         let mut st = self.writer.lock().unwrap();
         self.put_block_locked(&mut st, draft, signer)
     }
 
     pub fn register_external_key(&self, record: KeyRecord) -> Result<()> {
+        self.writable()?;
         let mut st = self.writer.lock().unwrap();
         let now_ms = current_unix_ms();
         let payload = WalPayload::KeyEvent {
@@ -402,20 +590,39 @@ impl Db {
         let rec = st.wal.append(now_ms, WalKind::KeyEvent, bytes)?;
         st.keys.register_external_key(record);
         st.keys.save(&self.dir.join("keys.cbor"))?;
+        self.publish_head_locked(&rec);
         st.records.push(rec);
         Ok(())
     }
 
     pub fn rotate_key(&self, now_ms: i64, reason: Option<String>) -> Result<KeyRecord> {
+        self.writable()?;
         let mut st = self.writer.lock().unwrap();
+        let old_id = st.keys.active_signer().key_id.clone();
         let new_rec = st.keys.rotate(now_ms, reason);
-        let payload = WalPayload::KeyEvent {
-            record: new_rec.clone(),
-        };
-        let bytes = to_canonical_bytes(&payload)?;
-        let rec = st.wal.append(now_ms, WalKind::KeyEvent, bytes)?;
+        // Log the outgoing key's updated record (status, validity window) as well as the new key,
+        // in one batch, so the full key history lives in the WAL: replicas and rebuilds see the
+        // same validity windows as this node.
+        let mut entries = Vec::with_capacity(2);
+        if let Some(old) = st.keys.get(&old_id).cloned() {
+            entries.push((
+                now_ms,
+                WalKind::KeyEvent,
+                to_canonical_bytes(&WalPayload::KeyEvent { record: old })?,
+            ));
+        }
+        entries.push((
+            now_ms,
+            WalKind::KeyEvent,
+            to_canonical_bytes(&WalPayload::KeyEvent {
+                record: new_rec.clone(),
+            })?,
+        ));
+        let recs = st.wal.append_batch(entries)?;
         st.keys.save(&self.dir.join("keys.cbor"))?;
-        st.records.push(rec);
+        let last = recs.last().expect("at least the new key is logged").clone();
+        self.publish_head_locked(&last);
+        st.records.extend(recs);
         Ok(new_rec)
     }
 
@@ -426,6 +633,7 @@ impl Db {
         compromised: bool,
         reason: String,
     ) -> Result<()> {
+        self.writable()?;
         let mut st = self.writer.lock().unwrap();
         st.keys.revoke(key_id, now_ms, compromised, reason)?;
         let rec_clone = st
@@ -437,6 +645,7 @@ impl Db {
         let bytes = to_canonical_bytes(&payload)?;
         let rec = st.wal.append(now_ms, WalKind::KeyEvent, bytes)?;
         st.keys.save(&self.dir.join("keys.cbor"))?;
+        self.publish_head_locked(&rec);
         st.records.push(rec);
         Ok(())
     }
@@ -515,6 +724,7 @@ impl Db {
     /// Tombstone is logged, so no crash leaves a recoverable key for an erased block. Works for
     /// blocks hidden by a rewind or delete (looked up in WAL history) and is idempotent.
     pub fn crypto_erase(&self, block_id: BlockId, reason: String) -> Result<WDBXBlock> {
+        self.writable()?;
         let mut st = self.writer.lock().unwrap();
         let snap = self.current.load_full();
         let orig = match snap.get(&block_id) {
@@ -588,6 +798,7 @@ impl Db {
     }
 
     pub fn delete_block(&self, block_id: BlockId, reason: impl Into<String>) -> Result<u64> {
+        self.writable()?;
         let mut st = self.writer.lock().unwrap();
         let now_ms = current_unix_ms();
         let payload = WalPayload::DeleteBlock {
@@ -611,6 +822,7 @@ impl Db {
     }
 
     pub fn add_edge(&self, source_block: BlockId, edge: ProvEdge) -> Result<u64> {
+        self.writable()?;
         let mut st = self.writer.lock().unwrap();
         if self.current.load().get(&source_block).is_none() {
             return Err(WdbxError::NotFound(hex::encode(source_block)));
@@ -639,6 +851,7 @@ impl Db {
         &self,
         config: crate::pattern::PatternTableConfig,
     ) -> Result<PatternTableMeta> {
+        self.writable()?;
         if config.name.trim().is_empty() {
             return Err(WdbxError::InvalidArgument(
                 "pattern table name must be non-empty".into(),
@@ -695,6 +908,7 @@ impl Db {
     }
 
     pub fn insert_pattern(&self, table_name: &str, input: PatternInsert) -> Result<PatternEntry> {
+        self.writable()?;
         input.sample.validate()?;
         let exact_digest = compute_exact_digest(&input.sample)?;
 
@@ -972,6 +1186,7 @@ impl Db {
 
     /// Append-only global rewind: appends a signed `RevertGlobal` WAL record; never truncates history.
     pub fn rewind_to(&self, target_seq: u64, reason: impl Into<String>) -> Result<u64> {
+        self.writable()?;
         let mut st = self.writer.lock().unwrap();
         let head = st.wal.head_seq;
         if target_seq > head {
@@ -1019,6 +1234,7 @@ impl Db {
         target_seq: u64,
         reason: impl Into<String>,
     ) -> Result<u64> {
+        self.writable()?;
         let collection = collection.into();
         let mut st = self.writer.lock().unwrap();
         let head = st.wal.head_seq;

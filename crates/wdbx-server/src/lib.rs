@@ -19,6 +19,7 @@ use wdbx_proto::pb::*;
 pub struct WdbxGrpcService {
     db: Arc<Db>,
     metrics: Arc<Metrics>,
+    identity: std::sync::OnceLock<Arc<wdbx::replica::ReplicationIdentity>>,
 }
 
 impl WdbxGrpcService {
@@ -27,9 +28,28 @@ impl WdbxGrpcService {
     }
 
     pub fn with_metrics(db: Arc<Db>, metrics: Arc<Metrics>) -> Self {
-        Self { db, metrics }
+        Self {
+            db,
+            metrics,
+            identity: std::sync::OnceLock::new(),
+        }
     }
 }
+
+impl WdbxGrpcService {
+    fn identity(&self) -> Result<Arc<wdbx::replica::ReplicationIdentity>, Status> {
+        if let Some(id) = self.identity.get() {
+            return Ok(id.clone());
+        }
+        let id = Arc::new(
+            wdbx::replica::ReplicationIdentity::load_or_create(self.db.dir()).map_err(map_err)?,
+        );
+        Ok(self.identity.get_or_init(|| id).clone())
+    }
+}
+
+type WalStream =
+    std::pin::Pin<Box<dyn tokio_stream::Stream<Item = Result<WalFrameBatch, Status>> + Send>>;
 
 fn wal_bytes(dir: &Path) -> u64 {
     wdbx::wal::list_segments(&dir.join("wal"))
@@ -59,6 +79,9 @@ fn map_err(e: wdbx::WdbxError) -> Status {
             Status::resource_exhausted(format!("{table}:{capacity}"))
         }
         wdbx::WdbxError::ScopeDenied(m) => Status::permission_denied(m),
+        wdbx::WdbxError::ReadOnly(m) => {
+            Status::failed_precondition(format!("read-only replica: {m}"))
+        }
         _ => Status::internal(e.to_string()),
     }
 }
@@ -102,6 +125,114 @@ impl MemoryService for WdbxGrpcService {
             wal_head_hash: stats.wal_head_hash.to_vec(),
             total_blocks: stats.total_blocks as u64,
         }))
+    }
+
+    async fn get_key_registry(
+        &self,
+        _request: Request<KeyRegistryRequest>,
+    ) -> Result<Response<KeyRegistryResponse>, Status> {
+        if self.db.is_replica() {
+            return Err(Status::failed_precondition(
+                "replicas do not serve replication",
+            ));
+        }
+        let reg = self
+            .identity()?
+            .sign_registry(self.db.key_records())
+            .map_err(map_err)?;
+        Ok(Response::new(KeyRegistryResponse {
+            registry_cbor: encode_cbor(&reg)?,
+        }))
+    }
+
+    type StreamWalStream = WalStream;
+
+    async fn stream_wal(
+        &self,
+        request: Request<StreamWalRequest>,
+    ) -> Result<Response<Self::StreamWalStream>, Status> {
+        if self.db.is_replica() {
+            return Err(Status::failed_precondition(
+                "replicas do not serve replication",
+            ));
+        }
+        let req = request.into_inner();
+        let from = req.from_seq.max(1);
+        match self.db.wal_hash_at(from - 1) {
+            Some(h) if h.as_slice() == req.expect_prev_hash.as_slice() => {}
+            Some(_) => {
+                return Err(Status::failed_precondition(format!(
+                    "diverged at seq {}",
+                    from - 1
+                )));
+            }
+            None => {
+                return Err(Status::failed_precondition(format!(
+                    "replica is ahead of the leader (asks from seq {from}, leader head {})",
+                    self.db.wal_head().0
+                )));
+            }
+        }
+        let db = self.db.clone();
+        let id = self.identity()?;
+        let (tx, rx) = tokio::sync::mpsc::channel(4);
+        tokio::spawn(async move {
+            let mut next = from;
+            loop {
+                if tx.is_closed() {
+                    return;
+                }
+                // The WAL head (not the snapshot) so trailing key events are streamed too.
+                let (head, _) = db.wal_head();
+                if next > head {
+                    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                    continue;
+                }
+                let src = db.clone();
+                let frames = match tokio::task::spawn_blocking(move || {
+                    src.wal_frames(
+                        next,
+                        wdbx::replica::MAX_FRAMES_PER_BATCH,
+                        wdbx::replica::MAX_BATCH_BYTES,
+                    )
+                })
+                .await
+                {
+                    Ok(Ok(f)) if !f.is_empty() => f,
+                    Ok(Ok(_)) => continue,
+                    Ok(Err(e)) => {
+                        let _ = tx.send(Err(map_err(e))).await;
+                        return;
+                    }
+                    Err(e) => {
+                        let _ = tx.send(Err(Status::internal(e.to_string()))).await;
+                        return;
+                    }
+                };
+                let last = next + frames.len() as u64 - 1;
+                let Some(hash) = db.wal_hash_at(last) else {
+                    return;
+                };
+                let att = id.attest(&frames, last, hash);
+                let batch = match encode_cbor(&att) {
+                    Ok(a) => WalFrameBatch {
+                        frames,
+                        attestation_cbor: a,
+                    },
+                    Err(e) => {
+                        let _ = tx.send(Err(e)).await;
+                        return;
+                    }
+                };
+                if tx.send(Ok(batch)).await.is_err() {
+                    return;
+                }
+                next = last + 1;
+            }
+        });
+        Ok(Response::new(Box::pin(
+            tokio_stream::wrappers::ReceiverStream::new(rx),
+        )))
     }
 
     async fn metrics(

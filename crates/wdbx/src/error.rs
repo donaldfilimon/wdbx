@@ -54,4 +54,10 @@ pub enum WdbxError {
 
     #[error("pattern query denied by scope policy: {0}")]
     ScopeDenied(String),
+
+    #[error("read-only replica: {0}")]
+    ReadOnly(String),
+
+    #[error("replication rejected at seq {seq}: {detail}")]
+    ReplicationRejected { seq: u64, detail: String },
 }

@@ -34,6 +34,18 @@ struct Args {
     /// Also require tokens on the Unix socket.
     #[arg(long)]
     uds_require_token: bool,
+
+    /// Run as a read-only replica of this leader: a Unix socket path, or `http://127.0.0.1:PORT`.
+    #[arg(long, requires = "leader_pubkey")]
+    replica_of: Option<String>,
+
+    /// The leader's replication public key (hex; `wdbx replication-key` on the leader prints it).
+    #[arg(long)]
+    leader_pubkey: Option<String>,
+
+    /// Client key used to authenticate to a TCP leader.
+    #[arg(long)]
+    leader_client_key: Option<PathBuf>,
 }
 
 #[tokio::main]
@@ -45,15 +57,35 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         .authorized_keys
         .unwrap_or_else(|| data_dir.join("authorized_keys.cbor"));
 
-    let db = Arc::new(Db::open(&data_dir, DbOptions::default())?);
+    let db = Arc::new(match (&args.replica_of, &args.leader_pubkey) {
+        (Some(_), Some(pk)) => {
+            let bytes = hex::decode(pk.trim())?;
+            let pin: [u8; 32] = bytes
+                .as_slice()
+                .try_into()
+                .map_err(|_| "--leader-pubkey must be 32 bytes of hex")?;
+            Db::open_replica(&data_dir, DbOptions::default(), pin)?
+        }
+        _ => Db::open(&data_dir, DbOptions::default())?,
+    });
     let metrics = Arc::new(Metrics::default());
     let verifier = if args.listen.is_some() || args.uds_require_token {
         Some(Arc::new(TokenVerifier::open(&keys_path)?))
     } else {
         None
     };
+    let role = if db.is_replica() {
+        "replica".to_owned()
+    } else {
+        // Created under this process's store lock; replicas pin this key.
+        let id = wdbx::replica::ReplicationIdentity::load_or_create(&data_dir)?;
+        format!(
+            "leader, replication_pubkey={}",
+            hex::encode(id.public_key())
+        )
+    };
     eprintln!(
-        "wdbxd starting on {} (head_seq={}, shards={})",
+        "wdbxd starting on {} ({role}, head_seq={}, shards={})",
         socket.display(),
         db.stats().head_seq,
         db.stats().num_shards
@@ -67,6 +99,35 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     let stopped = |mut rx: tokio::sync::watch::Receiver<bool>| async move {
         let _ = rx.changed().await;
     };
+
+    if let Some(leader) = args.replica_of.clone() {
+        let replica = db.clone();
+        let key_path = args.leader_client_key.clone();
+        let rx_rep = rx.clone();
+        tokio::spawn(async move {
+            let mut backoff = std::time::Duration::from_millis(200);
+            loop {
+                if *rx_rep.borrow() {
+                    return;
+                }
+                let client = connect_leader(&leader, key_path.as_deref()).await;
+                let res = match client {
+                    Ok(c) => {
+                        wdbx_client::run_replica(replica.clone(), &c, stopped(rx_rep.clone())).await
+                    }
+                    Err(e) => Err(e),
+                };
+                match res {
+                    Ok(()) => return,
+                    Err(e) => {
+                        eprintln!("wdbxd replica: {e}; retrying in {backoff:?}");
+                        tokio::time::sleep(backoff).await;
+                        backoff = (backoff * 2).min(std::time::Duration::from_secs(10));
+                    }
+                }
+            }
+        });
+    }
 
     let uds = wdbx_server::serve_uds_with(
         db.clone(),
@@ -103,6 +164,26 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     db.checkpoint_now()?;
     eprintln!("wdbxd stopped cleanly (head_seq={})", db.stats().head_seq);
     result
+}
+
+async fn connect_leader(
+    leader: &str,
+    key_path: Option<&std::path::Path>,
+) -> wdbx::Result<wdbx_client::WdbxClient> {
+    if leader.starts_with("http://") || leader.starts_with("https://") {
+        match key_path {
+            Some(p) => {
+                wdbx_client::WdbxClient::connect_tcp_with_key(
+                    leader,
+                    wdbx::auth::ClientKey::load(p)?,
+                )
+                .await
+            }
+            None => wdbx_client::WdbxClient::connect_tcp(leader).await,
+        }
+    } else {
+        wdbx_client::WdbxClient::connect_uds(leader).await
+    }
 }
 
 async fn wait_for_shutdown_signal() {

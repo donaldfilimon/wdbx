@@ -281,20 +281,15 @@ impl WalWriter {
                 cur_size = 0;
             }
 
-            let start = seg_buf.len();
-            let len_u32 = u32::try_from(payload_bytes.len())
-                .map_err(|_| WdbxError::InvalidArgument("WAL payload exceeds u32::MAX".into()))?;
-            seg_buf.extend_from_slice(&len_u32.to_le_bytes());
-            seg_buf.extend_from_slice(&[0u8; 4]);
-            seg_buf.extend_from_slice(&seq.to_le_bytes());
-            seg_buf.extend_from_slice(&ts_ms.to_le_bytes());
-            seg_buf.push(kind as u8);
-            seg_buf.extend_from_slice(&prev_hash);
-            seg_buf.extend_from_slice(&hash);
-            seg_buf.extend_from_slice(&payload_bytes);
-
-            let crc = compute_crc(&seg_buf[start + 8..]);
-            seg_buf[start + 4..start + 8].copy_from_slice(&crc.to_le_bytes());
+            encode_frame_into(
+                &mut seg_buf,
+                seq,
+                ts_ms,
+                kind,
+                &prev_hash,
+                &hash,
+                &payload_bytes,
+            )?;
 
             cur_size += record_len as u64;
             records.push(WalRecord {
@@ -316,6 +311,73 @@ impl WalWriter {
         self.head_seq = seq;
         self.head_hash = prev_hash;
         Ok(records)
+    }
+
+    /// Appends records produced by another writer (replication), byte-identically. Every record
+    /// must continue this WAL's chain (seq, prev_hash, recomputed hash); the batch is rejected
+    /// whole, before any write, at the first record that does not. Always fsynced.
+    pub fn append_raw_batch(&mut self, recs: &[WalRecord]) -> Result<()> {
+        let mut seq = self.head_seq;
+        let mut prev = self.head_hash;
+        for r in recs {
+            if r.seq != seq + 1 {
+                return Err(WdbxError::WalCorrupt {
+                    offset: 0,
+                    detail: format!(
+                        "replicated record out of order: expected seq {}, got {}",
+                        seq + 1,
+                        r.seq
+                    ),
+                });
+            }
+            if r.prev_hash != prev {
+                return Err(WdbxError::WalCorrupt {
+                    offset: 0,
+                    detail: format!("replicated record breaks the chain at seq {}", r.seq),
+                });
+            }
+            if WalRecord::compute_hash(&r.prev_hash, r.seq, r.kind, &r.payload_bytes) != r.hash {
+                return Err(WdbxError::WalCorrupt {
+                    offset: 0,
+                    detail: format!("replicated record hash mismatch at seq {}", r.seq),
+                });
+            }
+            seq = r.seq;
+            prev = r.hash;
+        }
+        let mut seg_buf = Vec::new();
+        let mut cur_size = self.current_size;
+        for r in recs {
+            let record_len = (HEADER_LEN + r.payload_bytes.len()) as u64;
+            if cur_size > 0 && cur_size + record_len > self.segment_max_bytes {
+                if !seg_buf.is_empty() {
+                    self.current_file.write_all(&seg_buf)?;
+                    seg_buf.clear();
+                }
+                self.current_size = cur_size;
+                self.roll_segment()?;
+                cur_size = 0;
+            }
+            encode_frame_into(
+                &mut seg_buf,
+                r.seq,
+                r.ts_ms,
+                r.kind,
+                &r.prev_hash,
+                &r.hash,
+                &r.payload_bytes,
+            )?;
+            cur_size += record_len;
+        }
+        if !seg_buf.is_empty() {
+            self.current_file.write_all(&seg_buf)?;
+            self.current_size = cur_size;
+        }
+        self.current_file.sync_data()?;
+        self.last_fsync = Instant::now();
+        self.head_seq = seq;
+        self.head_hash = prev;
+        Ok(())
     }
 
     pub fn flush(&mut self) -> Result<()> {
@@ -454,6 +516,86 @@ pub fn verify_wal_segments(dir: &Path) -> Result<std::result::Result<usize, WalC
         }
     }
     Ok(Ok(count))
+}
+
+/// Appends the on-disk framing of one record to `buf`: 4 len, 4 crc, 8 seq, 8 ts, 1 kind,
+/// 32 prev hash, 32 hash, payload. The CRC covers everything after itself.
+#[allow(clippy::too_many_arguments)]
+fn encode_frame_into(
+    buf: &mut Vec<u8>,
+    seq: u64,
+    ts_ms: i64,
+    kind: WalKind,
+    prev_hash: &[u8; 32],
+    hash: &[u8; 32],
+    payload: &[u8],
+) -> Result<()> {
+    let start = buf.len();
+    let len_u32 = u32::try_from(payload.len())
+        .map_err(|_| WdbxError::InvalidArgument("WAL payload exceeds u32::MAX".into()))?;
+    buf.extend_from_slice(&len_u32.to_le_bytes());
+    buf.extend_from_slice(&[0u8; 4]);
+    buf.extend_from_slice(&seq.to_le_bytes());
+    buf.extend_from_slice(&ts_ms.to_le_bytes());
+    buf.push(kind as u8);
+    buf.extend_from_slice(prev_hash);
+    buf.extend_from_slice(hash);
+    buf.extend_from_slice(payload);
+    let crc = compute_crc(&buf[start + 8..]);
+    buf[start + 4..start + 8].copy_from_slice(&crc.to_le_bytes());
+    Ok(())
+}
+
+/// The exact on-disk bytes of `rec`.
+pub fn encode_frame(rec: &WalRecord) -> Result<Vec<u8>> {
+    let mut buf = Vec::with_capacity(HEADER_LEN + rec.payload_bytes.len());
+    encode_frame_into(
+        &mut buf,
+        rec.seq,
+        rec.ts_ms,
+        rec.kind,
+        &rec.prev_hash,
+        &rec.hash,
+        &rec.payload_bytes,
+    )?;
+    Ok(buf)
+}
+
+/// Decodes exactly one frame (length and CRC checked; chain checks are the caller's).
+pub fn decode_frame(bytes: &[u8]) -> Result<WalRecord> {
+    if bytes.len() < HEADER_LEN {
+        return Err(WdbxError::WalCorrupt {
+            offset: 0,
+            detail: "frame shorter than header".into(),
+        });
+    }
+    let len = u32::from_le_bytes(bytes[0..4].try_into().expect("4 bytes")) as usize;
+    if bytes.len() != HEADER_LEN.saturating_add(len) {
+        return Err(WdbxError::WalCorrupt {
+            offset: 0,
+            detail: "frame length does not match its header".into(),
+        });
+    }
+    let crc_stored = u32::from_le_bytes(bytes[4..8].try_into().expect("4 bytes"));
+    let seq = u64::from_le_bytes(bytes[8..16].try_into().expect("8 bytes"));
+    if compute_crc(&bytes[8..]) != crc_stored {
+        return Err(WdbxError::WalCorrupt {
+            offset: 0,
+            detail: format!("CRC32 mismatch in frame claiming seq {seq}"),
+        });
+    }
+    let mut prev_hash = [0u8; 32];
+    prev_hash.copy_from_slice(&bytes[25..57]);
+    let mut hash = [0u8; 32];
+    hash.copy_from_slice(&bytes[57..89]);
+    Ok(WalRecord {
+        seq,
+        ts_ms: i64::from_le_bytes(bytes[16..24].try_into().expect("8 bytes")),
+        kind: WalKind::from_u8(bytes[24])?,
+        prev_hash,
+        hash,
+        payload_bytes: bytes[HEADER_LEN..].to_vec(),
+    })
 }
 
 fn compute_crc(slice: &[u8]) -> u32 {

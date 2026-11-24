@@ -14,6 +14,7 @@ pub mod mvcc;
 pub mod ops;
 pub mod pattern;
 pub mod poison_bench;
+pub mod replica;
 pub mod retrieval;
 pub mod schema;
 pub mod search;

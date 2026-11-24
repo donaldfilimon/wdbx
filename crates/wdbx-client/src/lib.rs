@@ -70,7 +70,8 @@ impl WdbxClient {
                 ClientAuth {
                     key: key.map(Arc::new),
                 },
-            ),
+            )
+            .max_decoding_message_size(wdbx::replica::MAX_MESSAGE_BYTES),
         }
     }
 
@@ -143,6 +144,34 @@ impl WdbxClient {
         })
     }
 
+    /// Fetches the leader's signed block-key registry.
+    pub async fn key_registry(&self) -> Result<wdbx::replica::SignedRegistry> {
+        let mut cli = self.inner.clone();
+        let r = cli
+            .get_key_registry(KeyRegistryRequest {})
+            .await
+            .map_err(map_status)?
+            .into_inner();
+        from_canonical_bytes(&r.registry_cbor)
+    }
+
+    /// Opens the leader's WAL stream after `from_seq - 1`, whose hash must be `expect_prev_hash`.
+    pub async fn stream_wal(
+        &self,
+        from_seq: u64,
+        expect_prev_hash: [u8; 32],
+    ) -> Result<tonic::Streaming<WalFrameBatch>> {
+        let mut cli = self.inner.clone();
+        Ok(cli
+            .stream_wal(StreamWalRequest {
+                from_seq,
+                expect_prev_hash: expect_prev_hash.to_vec(),
+            })
+            .await
+            .map_err(map_status)?
+            .into_inner())
+    }
+
     pub async fn metrics(&self) -> Result<MetricsSnapshot> {
         let mut cli = self.inner.clone();
         let r = cli
@@ -194,6 +223,9 @@ fn map_status(s: tonic::Status) -> WdbxError {
             }
         }
         tonic::Code::PermissionDenied => WdbxError::ScopeDenied(msg.to_owned()),
+        tonic::Code::FailedPrecondition if msg.starts_with("read-only replica: ") => {
+            WdbxError::ReadOnly(msg.trim_start_matches("read-only replica: ").to_owned())
+        }
         tonic::Code::Unauthenticated => {
             WdbxError::KeyError(format!("authentication failed: {msg}"))
         }
@@ -522,5 +554,39 @@ fn approx_ef(mode: wdbx::SearchMode) -> u32 {
     match mode {
         wdbx::SearchMode::Exact => 0,
         wdbx::SearchMode::Approx { ef } => u32::try_from(ef.max(1)).unwrap_or(u32::MAX),
+    }
+}
+
+/// Follows `leader` into the replica `db` until `shutdown` resolves or the stream fails: installs
+/// the leader's signed key registry, then applies attested frame batches from the replica's head.
+/// Returns the error that ended replication (callers typically retry with backoff).
+pub async fn run_replica(
+    db: std::sync::Arc<wdbx::Db>,
+    leader: &WdbxClient,
+    shutdown: impl std::future::Future<Output = ()>,
+) -> Result<()> {
+    if !db.is_replica() {
+        return Err(WdbxError::InvalidArgument(
+            "run_replica needs a Db opened with open_replica".into(),
+        ));
+    }
+    db.install_leader_registry(&leader.key_registry().await?)?;
+    let (head_seq, head_hash) = db.wal_head();
+    let mut stream = leader.stream_wal(head_seq + 1, head_hash).await?;
+    tokio::pin!(shutdown);
+    loop {
+        tokio::select! {
+            _ = &mut shutdown => return Ok(()),
+            msg = stream.message() => {
+                let Some(batch) = msg.map_err(map_status)? else {
+                    return Err(WdbxError::Io(std::io::Error::other("leader closed the WAL stream")));
+                };
+                let att: wdbx::replica::Attestation = from_canonical_bytes(&batch.attestation_cbor)?;
+                let replica = db.clone();
+                tokio::task::spawn_blocking(move || replica.apply_replicated(&batch.frames, &att))
+                    .await
+                    .map_err(|e| WdbxError::Io(std::io::Error::other(e.to_string())))??;
+            }
+        }
     }
 }

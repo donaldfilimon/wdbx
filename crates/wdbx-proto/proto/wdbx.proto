@@ -4,6 +4,8 @@ package wdbx.v1;
 service MemoryService {
   rpc Health(HealthRequest) returns (HealthResponse);
   rpc Metrics(MetricsRequest) returns (MetricsResponse);
+  rpc GetKeyRegistry(KeyRegistryRequest) returns (KeyRegistryResponse);
+  rpc StreamWal(StreamWalRequest) returns (stream WalFrameBatch);
   rpc PutBlock(PutBlockRequest) returns (BlockResponse);
   rpc PutBlocksBatch(PutBlocksBatchRequest) returns (BlocksResponse);
   rpc GcBlobs(GcBlobsRequest) returns (GcBlobsResponse);
@@ -33,6 +35,25 @@ message HealthResponse {
   uint64 uptime_ms = 4;
   bytes wal_head_hash = 5;
   uint64 total_blocks = 6;
+}
+
+message KeyRegistryRequest {}
+
+// Canonical CBOR of wdbx::replica::SignedRegistry.
+message KeyRegistryResponse {
+  bytes registry_cbor = 1;
+}
+
+message StreamWalRequest {
+  uint64 from_seq = 1;
+  // Hash of record from_seq - 1 on the replica (32 zero bytes when from_seq = 1).
+  bytes expect_prev_hash = 2;
+}
+
+// Exact on-disk WAL frames plus canonical CBOR of wdbx::replica::Attestation.
+message WalFrameBatch {
+  repeated bytes frames = 1;
+  bytes attestation_cbor = 2;
 }
 
 message MetricsRequest {}
