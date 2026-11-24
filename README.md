@@ -2,6 +2,45 @@
 
 Open-source (`MIT OR Apache-2.0`) provenance-aware episodic memory and sharded vector substrate implementing the CSAPS/WDBX Rev 2.0 specification in Rust (Edition 2024).
 
+## Quickstart
+
+Build the two binaries. You need Rust 1.100 (picked up from `rust-toolchain.toml`) and `protoc` on your `PATH`.
+
+```sh
+cargo build --release --locked
+export PATH="$PWD/target/release:$PATH"
+```
+
+Then write, search, verify and rewind a store in `./store`. `crates/wdbx-cli/tests/readme_quickstart.rs` runs this block as written on every `./check.sh`.
+
+<!-- quickstart:begin -->
+```sh
+# Write three notes, each with a 3-d embedding. The third is sealed (encrypted at rest).
+wdbx --data-dir ./store put-batch <<'JSON'
+[
+  {"collection": "notes", "text": "the cat sat on the mat", "vector": [1, 0, 0]},
+  {"collection": "notes", "text": "dogs chase cars", "vector": [0, 1, 0]},
+  {"collection": "notes", "text": "door code 4321", "vector": [0, 0, 1], "encrypted": true}
+]
+JSON
+
+# The two notes nearest a query vector. Sealed text is never printed.
+wdbx --data-dir ./store search notes --vector '[0.9, 0.1, 0]' --k 2
+
+# Re-check the hash chain and every digest and signature. Exit status 2 means a problem.
+wdbx --data-dir ./store verify
+
+# Rewind to the state after the second write. This appends a record; nothing is truncated.
+wdbx --data-dir ./store rewind 2 --reason "drop the sealed note"
+wdbx --data-dir ./store stats
+wdbx --data-dir ./store at 3
+```
+<!-- quickstart:end -->
+
+`search` prints the cat note first (score 0.99), `verify` reports `"ok": true`, `stats` shows `"total_blocks": 2` after the rewind, and `at 3` still reads the three-note state. In real use the vectors come from your embedding model; `put-batch` takes any dimension as long as one collection and embedder stay consistent.
+
+To use WDBX from Rust instead, open a `wdbx::Db` (or the async `WdbxStore` trait, which `wdbx-client` also implements over gRPC); `crates/wdbx/tests/integration.rs` shows each operation.
+
 ## Features
 - **Canonical CBOR + Ed25519 Provenance DAG:** Deterministic `cbor-profile-v1` commitments, `SHA-256` content digests, Ed25519 signatures, key rotation/revocation registry (full key history in the WAL), and W3C PROV-DM lineage edges (`Used`, `Generated`, `DerivedFrom`, `Validates`, `Contradicts`, `Supersedes`, `Quarantines`, `Revokes`, `Redacts`).
 - **Hash-Chained WAL + MVCC Snapshots:** Single-writer segmented WAL (exclusive store lock held for the store's lifetime) with CRC32 + SHA-256 chaining, torn-tail recovery, checkpoints, and non-blocking `ArcSwap` copy-on-write shard snapshots. Key, blob and checkpoint-adjacent metadata are written atomically and fsynced.
@@ -11,7 +50,7 @@ Open-source (`MIT OR Apache-2.0`) provenance-aware episodic memory and sharded v
 - **L2 Anomaly Detection & Selective Write Gate:** Rolling k-NN L2 outlier flagging and multi-factor `p_write` gate.
 - **Global & Collection-Scoped Rewinds:** Append-only `RevertGlobal` / `RevertCollection` records and historical `at(seq)` replay.
 - **Blob GC:** history-based liveness (rewinds can bring blocks back), dead sealed payloads collected, age floor protects pending uploads.
-- **Standalone Server & CLI:** `wdbxd` serves gRPC/Protobuf on a Unix socket (owner-uid only by default) and optional loopback TCP (per-request Ed25519 tokens), with `Health`/`Metrics`, batch writes and graceful checkpoint on SIGINT/SIGTERM. `wdbx` CLI: `verify`, `stats`, `dump`, `rewind`, `at`, `put-batch`, `gc`, `token`, `replication-key`, `poison-bench`, `pattern-bench`, `bench --usl`.
+- **Standalone Server & CLI:** `wdbxd` serves gRPC/Protobuf on a Unix socket (owner-uid only by default) and optional loopback TCP (per-request Ed25519 tokens), with `Health`/`Metrics`, batch writes and graceful checkpoint on SIGINT/SIGTERM. `wdbx` CLI: `verify`, `stats`, `dump`, `rewind`, `at`, `put-batch`, `search`, `gc`, `token`, `replication-key`, `poison-bench`, `pattern-bench`, `bench --usl`.
 - **Single-leader read replicas:** `wdbxd --replica-of` follows a leader over an attested WAL stream, storing byte-identical segments; replicas refuse writes. No failover or consensus.
 
 ## Operating `wdbxd`
