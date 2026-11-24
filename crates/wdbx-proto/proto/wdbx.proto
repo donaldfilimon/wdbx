@@ -91,6 +91,8 @@ message SeqResponse {
 
 message RetrieveRequest {
   bytes query_cbor = 1;
+  // 0 = exact candidate search; otherwise HNSW approximate search with this beam width.
+  uint32 approx_ef = 2;
 }
 
 message RetrieveResponse {
@@ -103,6 +105,8 @@ message SearchVectorsRequest {
   repeated float query = 3;
   bool l2_metric = 4;
   uint32 k = 5;
+  // 0 = exact search; otherwise HNSW approximate search with this beam width.
+  uint32 approx_ef = 6;
 }
 
 message SearchVectorsResponse {

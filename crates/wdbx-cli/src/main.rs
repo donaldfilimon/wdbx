@@ -3,8 +3,8 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::Instant;
 use wdbx::{
-    BlockDraft, Db, DbOptions, FsyncPolicy, Metric, current_unix_ms, run_pattern_benchmark,
-    run_poison_benchmark,
+    BlockDraft, Db, DbOptions, FsyncPolicy, IndexHit, Metric, SearchMode, current_unix_ms,
+    run_pattern_benchmark, run_poison_benchmark,
 };
 
 #[derive(Debug, Parser)]
@@ -261,6 +261,8 @@ fn run_bench_suite(usl: bool, out_doc: Option<PathBuf>) -> Result<(), Box<dyn st
         println!("USL fit on 100k x 384d: sigma={sigma:.6}, kappa={kappa:.6}");
     }
 
+    let approx_rows = run_approx_bench(dim)?;
+
     let poison = run_poison_benchmark()?;
     println!("Poison bench: {}", serde_json::to_string(&poison)?);
 
@@ -301,6 +303,16 @@ fn run_bench_suite(usl: bool, out_doc: Option<PathBuf>) -> Result<(), Box<dyn st
                 "\n## Universal Scalability Law Fit (100k x 384d)\n\nModel: $C(n) = \\frac{{n}}{{1 + \\sigma(n-1) + \\kappa n(n-1)}}$ normalized to $n=1$ QPS.\n\n- Contention ($\\sigma$): `{sigma:.6}`\n- Coherency ($\\kappa$): `{kappa:.6}`\n"
             ));
         }
+        md.push_str("\n## Approximate search (HNSW, M=16, ef_construction=128)\n\n");
+        md.push_str("Clustered synthetic data (64 clusters, uniform noise, seeded; queries drawn from the same clusters), 384d cosine top-10, 4 shards. Build is the first approximate query after load (graph built from the snapshot); recall@10 is against exact search over the same queries.\n\n");
+        md.push_str("| Vectors | ef | Build (s) | Search (QPS) | p50 (ms) | p99 (ms) | Recall@10 | Exact QPS |\n");
+        md.push_str("|---:|---:|---:|---:|---:|---:|---:|---:|\n");
+        for r in &approx_rows {
+            md.push_str(&format!(
+                "| {} | {} | {:.2} | {:.1} | {:.3} | {:.3} | {:.3} | {:.1} |\n",
+                r.n, r.ef, r.build_secs, r.qps, r.p50, r.p99, r.recall, r.exact_qps
+            ));
+        }
         md.push_str("\n## CSAPS Section 8.8 Semantic Poisoning Benchmark\n\n");
         md.push_str(&format!(
             "- Invalid blocks injected: {}\n- Invalid blocks accepted: {}\n- Evidence-weighted top-1 is valid current success: {}\n- Similarity-only baseline top-1 was poisoned/stale: {}\n- Harmful blocks in top-3 (evidence-weighted vs sim-only): {} vs {}\n",
@@ -315,6 +327,126 @@ fn run_bench_suite(usl: bool, out_doc: Option<PathBuf>) -> Result<(), Box<dyn st
         println!("Wrote benchmark report to {}", doc_path.display());
     }
     Ok(())
+}
+
+struct ApproxRow {
+    n: usize,
+    ef: usize,
+    build_secs: f64,
+    qps: f64,
+    p50: f64,
+    p99: f64,
+    recall: f64,
+    exact_qps: f64,
+}
+
+/// Seeded clustered vectors: 64 fixed cluster centres (from `centre_seed`) plus per-point noise
+/// (from `noise_seed`). Data and queries share centres so queries are in-distribution; a query far
+/// from all data is near-equidistant from everything in 384d, which makes recall meaningless.
+fn clustered_vectors(n: usize, dim: usize, centre_seed: u64, noise_seed: u64) -> Vec<Vec<f32>> {
+    fn rng(seed: u64) -> impl FnMut() -> f32 {
+        let mut state = seed | 1;
+        move || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state >> 11) as f32 / (1u64 << 53) as f32 - 0.5
+        }
+    }
+    let mut c = rng(centre_seed);
+    let centres: Vec<Vec<f32>> = (0..64).map(|_| (0..dim).map(|_| c()).collect()).collect();
+    let mut noise = rng(noise_seed);
+    (0..n)
+        .map(|i| centres[i % 64].iter().map(|x| x + 0.15 * noise()).collect())
+        .collect()
+}
+
+fn run_approx_bench(dim: usize) -> Result<Vec<ApproxRow>, Box<dyn std::error::Error>> {
+    let mut rows = Vec::new();
+    let queries = clustered_vectors(200, dim, 0x5eed, 0xfeed);
+    for &n in &[10_000usize, 100_000] {
+        let tmp = tempfile::tempdir()?;
+        let db = Db::open(
+            tmp.path(),
+            DbOptions {
+                num_shards: 4,
+                fsync_policy: FsyncPolicy::Never,
+                checkpoint_interval: 0,
+                ..Default::default()
+            },
+        )?;
+        let now = current_unix_ms();
+        for (c, chunk) in clustered_vectors(n, dim, 0x5eed, 0xda7a)
+            .chunks(1000)
+            .enumerate()
+        {
+            let batch = chunk
+                .iter()
+                .enumerate()
+                .map(|(o, v)| {
+                    let mut d = BlockDraft::simple("ann", format!("a-{}", c * 1000 + o), now);
+                    d.state_summary.reservoir_embedding = Some(v.clone());
+                    d.state_summary.embedder_id = Some("e384".into());
+                    d
+                })
+                .collect();
+            db.put_blocks_batch(batch)?;
+        }
+        let exact: Vec<Vec<IndexHit>> = queries
+            .iter()
+            .map(|q| db.search_vectors("ann", "e384", q, Metric::Cosine, 10))
+            .collect::<Result<_, _>>()?;
+        let t_exact = Instant::now();
+        for q in queries.iter().take(50) {
+            db.search_vectors("ann", "e384", q, Metric::Cosine, 10)?;
+        }
+        let exact_qps = 50.0 / t_exact.elapsed().as_secs_f64().max(1e-9);
+
+        let t_build = Instant::now();
+        db.search_vectors_with(
+            "ann",
+            "e384",
+            &queries[0],
+            Metric::Cosine,
+            10,
+            SearchMode::Approx { ef: 64 },
+        )?;
+        let build_secs = t_build.elapsed().as_secs_f64();
+
+        for &ef in &[16usize, 64, 256] {
+            let mode = SearchMode::Approx { ef };
+            let mut lat = Vec::with_capacity(queries.len());
+            let mut found = 0usize;
+            let t = Instant::now();
+            for (q, truth) in queries.iter().zip(&exact) {
+                let t0 = Instant::now();
+                let got = db.search_vectors_with("ann", "e384", q, Metric::Cosine, 10, mode)?;
+                lat.push(t0.elapsed().as_secs_f64() * 1000.0);
+                found += got
+                    .iter()
+                    .filter(|h| truth.iter().any(|e| e.block_id == h.block_id))
+                    .count();
+            }
+            let qps = queries.len() as f64 / t.elapsed().as_secs_f64().max(1e-9);
+            lat.sort_by(|a, b| a.total_cmp(b));
+            let row = ApproxRow {
+                n,
+                ef,
+                build_secs,
+                qps,
+                p50: lat[lat.len() / 2],
+                p99: lat[((lat.len() as f64 * 0.99) as usize).min(lat.len() - 1)],
+                recall: found as f64 / (queries.len() as f64 * 10.0),
+                exact_qps,
+            };
+            println!(
+                "approx n={} ef={} build={:.2}s qps={:.1} p50={:.3}ms p99={:.3}ms recall@10={:.3} exact_qps={:.1}",
+                row.n, row.ef, row.build_secs, row.qps, row.p50, row.p99, row.recall, row.exact_qps
+            );
+            rows.push(row);
+        }
+    }
+    Ok(rows)
 }
 
 /// Grid + coordinate refinement least-squares fit of USL (sigma, kappa >= 0).

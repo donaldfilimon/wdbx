@@ -11,7 +11,7 @@ pub const FROZEN_CHUNK_CAP: usize = 1024;
 pub const TAIL_CHUNK_CAP: usize = 32;
 const LOC_BUCKETS: usize = 256;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Metric {
     Cosine,
     L2,

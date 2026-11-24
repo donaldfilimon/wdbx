@@ -42,6 +42,16 @@ fn map_err(e: wdbx::WdbxError) -> Status {
     }
 }
 
+fn mode_from(approx_ef: u32) -> wdbx::SearchMode {
+    if approx_ef == 0 {
+        wdbx::SearchMode::Exact
+    } else {
+        wdbx::SearchMode::Approx {
+            ef: approx_ef as usize,
+        }
+    }
+}
+
 fn decode_cbor<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<T, Status> {
     from_canonical_bytes(bytes).map_err(|e| Status::invalid_argument(e.to_string()))
 }
@@ -159,8 +169,12 @@ impl MemoryService for WdbxGrpcService {
         &self,
         request: Request<RetrieveRequest>,
     ) -> Result<Response<RetrieveResponse>, Status> {
-        let q: RetrievalQuery = decode_cbor(&request.into_inner().query_cbor)?;
-        let res = self.db.retrieve(&q).map_err(map_err)?;
+        let inner = request.into_inner();
+        let q: RetrievalQuery = decode_cbor(&inner.query_cbor)?;
+        let res = self
+            .db
+            .retrieve_with(&q, mode_from(inner.approx_ef))
+            .map_err(map_err)?;
         Ok(Response::new(RetrieveResponse {
             result_cbor: encode_cbor(&res)?,
         }))
@@ -178,12 +192,13 @@ impl MemoryService for WdbxGrpcService {
         };
         let hits = self
             .db
-            .search_vectors(
+            .search_vectors_with(
                 &inner.collection,
                 &inner.embedder_id,
                 &inner.query,
                 metric,
                 inner.k as usize,
+                mode_from(inner.approx_ef),
             )
             .map_err(map_err)?;
         Ok(Response::new(SearchVectorsResponse {

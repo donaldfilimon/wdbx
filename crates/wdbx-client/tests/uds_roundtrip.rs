@@ -245,6 +245,34 @@ async fn batch_put_and_blob_gc_over_uds() {
     let stats = client.stats().await.unwrap();
     assert_eq!((stats.total_blocks, stats.total_vectors), (3000, 3000));
 
+    let q = vec![6.0, 1.0, 0.5, 0.25];
+    let exact = client
+        .search_vectors(
+            "batch3k".into(),
+            "e4".into(),
+            q.clone(),
+            wdbx::Metric::Cosine,
+            3,
+        )
+        .await
+        .unwrap();
+    let approx = client
+        .search_vectors_with(
+            "batch3k".into(),
+            "e4".into(),
+            q,
+            wdbx::Metric::Cosine,
+            3,
+            wdbx::SearchMode::Approx { ef: 64 },
+        )
+        .await
+        .unwrap();
+    assert_eq!(approx.len(), 3);
+    assert!(
+        (approx[0].score - exact[0].score).abs() < 1e-5,
+        "approx top-1 score matches exact"
+    );
+
     let mut bad = BlockDraft::simple("batch3k", "wrong dim", 9_999);
     bad.state_summary.reservoir_embedding = Some(vec![0.1; 128]);
     bad.state_summary.embedder_id = Some("e4".into());

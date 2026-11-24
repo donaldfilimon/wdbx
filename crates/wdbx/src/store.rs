@@ -1,6 +1,7 @@
 //! Unified async storage trait implemented by both embedded `Db` and remote `wdbxd` client.
 
 use crate::anomaly::AnomalyReport;
+use crate::approx::SearchMode;
 use crate::error::Result;
 use crate::index::{IndexHit, Metric};
 use crate::mvcc::{Db, DbStats, VerifyReport};
@@ -50,6 +51,39 @@ pub trait WdbxStore: Send + Sync {
         metric: Metric,
         k: usize,
     ) -> Result<Vec<IndexHit>>;
+    /// Vector search with an explicit [`SearchMode`]. The default supports only `Exact`.
+    async fn search_vectors_with(
+        &self,
+        collection: String,
+        embedder_id: String,
+        query: Vec<f32>,
+        metric: Metric,
+        k: usize,
+        mode: SearchMode,
+    ) -> Result<Vec<IndexHit>> {
+        match mode {
+            SearchMode::Exact => {
+                self.search_vectors(collection, embedder_id, query, metric, k)
+                    .await
+            }
+            SearchMode::Approx { .. } => Err(crate::error::WdbxError::InvalidArgument(
+                "approximate search is not supported by this store".into(),
+            )),
+        }
+    }
+    /// Retrieval with an explicit [`SearchMode`]. The default supports only `Exact`.
+    async fn retrieve_with(
+        &self,
+        query: RetrievalQuery,
+        mode: SearchMode,
+    ) -> Result<RetrievalResult> {
+        match mode {
+            SearchMode::Exact => self.retrieve(query).await,
+            SearchMode::Approx { .. } => Err(crate::error::WdbxError::InvalidArgument(
+                "approximate retrieval is not supported by this store".into(),
+            )),
+        }
+    }
     async fn list_collection(&self, collection: String) -> Result<Vec<WDBXBlock>>;
     async fn check_anomaly(
         &self,
@@ -140,6 +174,27 @@ impl WdbxStore for EmbeddedStore {
     ) -> Result<Vec<IndexHit>> {
         self.db
             .search_vectors(&collection, &embedder_id, &query, metric, k)
+    }
+
+    async fn search_vectors_with(
+        &self,
+        collection: String,
+        embedder_id: String,
+        query: Vec<f32>,
+        metric: Metric,
+        k: usize,
+        mode: SearchMode,
+    ) -> Result<Vec<IndexHit>> {
+        self.db
+            .search_vectors_with(&collection, &embedder_id, &query, metric, k, mode)
+    }
+
+    async fn retrieve_with(
+        &self,
+        query: RetrievalQuery,
+        mode: SearchMode,
+    ) -> Result<RetrievalResult> {
+        self.db.retrieve_with(&query, mode)
     }
 
     async fn list_collection(&self, collection: String) -> Result<Vec<WDBXBlock>> {

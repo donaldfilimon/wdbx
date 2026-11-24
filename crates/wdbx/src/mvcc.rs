@@ -1,6 +1,7 @@
 //! MVCC Snapshot Engine, WAL + Checkpoint Replay, Global & Collection Rewind, and Verification.
 
 use crate::anomaly::{AnomalyReport, detect_l2_anomaly};
+use crate::approx::{ApproxCache, SearchMode};
 use crate::blobs::BlobStore;
 use crate::cbor::{CANONICAL_PROFILE_ID, from_canonical_bytes, to_canonical_bytes};
 use crate::checkpoint::{load_latest_checkpoint, save_checkpoint};
@@ -121,6 +122,7 @@ pub struct Db {
     blobs: BlobStore,
     open_report: WalOpenReport,
     recovery: RecoveryReport,
+    approx: ApproxCache,
 }
 
 impl Db {
@@ -201,6 +203,7 @@ impl Db {
             blobs,
             open_report,
             recovery,
+            approx: ApproxCache::default(),
         })
     }
 
@@ -851,6 +854,86 @@ impl Db {
     ) -> Result<Vec<IndexHit>> {
         let snap = self.snapshot();
         parallel_search(&snap, collection, embedder_id, query, metric, k)
+    }
+
+    /// Vector search with an explicit [`SearchMode`]. `Exact` is identical to `search_vectors`.
+    pub fn search_vectors_with(
+        &self,
+        collection: &str,
+        embedder_id: &str,
+        query: &[f32],
+        metric: Metric,
+        k: usize,
+        mode: SearchMode,
+    ) -> Result<Vec<IndexHit>> {
+        match mode {
+            SearchMode::Exact => self.search_vectors(collection, embedder_id, query, metric, k),
+            SearchMode::Approx { ef } => self.approx_search(
+                &self.snapshot(),
+                collection,
+                embedder_id,
+                query,
+                metric,
+                k,
+                ef,
+            ),
+        }
+    }
+
+    /// Retrieval with an explicit [`SearchMode`] for the semantic candidate stage.
+    pub fn retrieve_with(
+        &self,
+        query: &RetrievalQuery,
+        mode: SearchMode,
+    ) -> Result<RetrievalResult> {
+        let SearchMode::Approx { ef } = mode else {
+            return self.retrieve(query);
+        };
+        let snap = self.snapshot();
+        let st = self.writer.lock().unwrap();
+        let keys = st.keys.clone();
+        drop(st);
+        crate::retrieval::retrieve_with_candidates(&snap, &keys, query, |cand_k| {
+            self.approx_search(
+                &snap,
+                &query.collection,
+                &query.embedder_id,
+                &query.query_vec,
+                Metric::Cosine,
+                cand_k,
+                ef.max(cand_k),
+            )
+        })
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn approx_search(
+        &self,
+        snap: &Snapshot,
+        collection: &str,
+        embedder_id: &str,
+        query: &[f32],
+        metric: Metric,
+        k: usize,
+        ef: usize,
+    ) -> Result<Vec<IndexHit>> {
+        self.approx.search(
+            snap,
+            |after| {
+                let st = self.writer.lock().unwrap();
+                st.records
+                    .iter()
+                    .filter(|r| r.seq > after && r.seq <= snap.seq)
+                    .cloned()
+                    .collect()
+            },
+            collection,
+            embedder_id,
+            query,
+            metric,
+            k,
+            ef,
+        )
     }
 
     pub fn retrieve(&self, query: &RetrievalQuery) -> Result<RetrievalResult> {

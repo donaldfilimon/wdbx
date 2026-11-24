@@ -2,6 +2,7 @@
 
 use crate::crypto::{KeyCheckOutcome, KeyRegistry, KeyStatus};
 use crate::error::{Result, WdbxError};
+use crate::index::IndexHit;
 use crate::index::Metric;
 use crate::schema::{BlockId, ProvEdgeKind, RetentionClass, WDBXBlock};
 use crate::search::parallel_search;
@@ -157,6 +158,26 @@ pub fn retrieve(
     keys: &KeyRegistry,
     query: &RetrievalQuery,
 ) -> Result<RetrievalResult> {
+    retrieve_with_candidates(snap, keys, query, |cand_k| {
+        parallel_search(
+            snap,
+            &query.collection,
+            &query.embedder_id,
+            &query.query_vec,
+            Metric::Cosine,
+            cand_k,
+        )
+    })
+}
+
+/// Like [`retrieve`], with the semantic candidate set produced by `candidates(cand_k)` (for
+/// example an approximate index). Scoring, exclusion and evidence are unchanged.
+pub fn retrieve_with_candidates(
+    snap: &Snapshot,
+    keys: &KeyRegistry,
+    query: &RetrievalQuery,
+    candidates: impl FnOnce(usize) -> Result<Vec<IndexHit>>,
+) -> Result<RetrievalResult> {
     if !query.query_vec.iter().all(|x| x.is_finite()) {
         return Err(WdbxError::InvalidArgument(
             "query_vec must contain only finite values".into(),
@@ -192,14 +213,7 @@ pub fn retrieve(
 
     let mult = query.candidate_multiplier.max(4);
     let cand_k = query.k.saturating_mul(mult).max(32);
-    let raw_hits = parallel_search(
-        snap,
-        &query.collection,
-        &query.embedder_id,
-        &query.query_vec,
-        Metric::Cosine,
-        cand_k,
-    )?;
+    let raw_hits = candidates(cand_k)?;
 
     // Gather incoming graph annotations (Contradicts, Quarantines, Supersedes, Revokes, Validates)
     // across all edge-bearing blocks in the snapshot (including cross-collection governance/audit

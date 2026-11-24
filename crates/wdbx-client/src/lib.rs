@@ -196,6 +196,7 @@ impl WdbxStore for WdbxClient {
         let resp = cli
             .retrieve(RetrieveRequest {
                 query_cbor: to_canonical_bytes(&query)?,
+                approx_ef: 0,
             })
             .await
             .map_err(map_status)?
@@ -219,11 +220,54 @@ impl WdbxStore for WdbxClient {
                 query,
                 l2_metric: metric == Metric::L2,
                 k: k as u32,
+                approx_ef: 0,
             })
             .await
             .map_err(map_status)?
             .into_inner();
         from_canonical_bytes(&resp.hits_cbor)
+    }
+
+    async fn search_vectors_with(
+        &self,
+        collection: String,
+        embedder_id: String,
+        query: Vec<f32>,
+        metric: Metric,
+        k: usize,
+        mode: wdbx::SearchMode,
+    ) -> Result<Vec<IndexHit>> {
+        let mut cli = self.inner.clone();
+        let resp = cli
+            .search_vectors(SearchVectorsRequest {
+                collection,
+                embedder_id,
+                query,
+                l2_metric: metric == Metric::L2,
+                k: k as u32,
+                approx_ef: approx_ef(mode),
+            })
+            .await
+            .map_err(map_status)?
+            .into_inner();
+        from_canonical_bytes(&resp.hits_cbor)
+    }
+
+    async fn retrieve_with(
+        &self,
+        query: RetrievalQuery,
+        mode: wdbx::SearchMode,
+    ) -> Result<RetrievalResult> {
+        let mut cli = self.inner.clone();
+        let resp = cli
+            .retrieve(RetrieveRequest {
+                query_cbor: to_canonical_bytes(&query)?,
+                approx_ef: approx_ef(mode),
+            })
+            .await
+            .map_err(map_status)?
+            .into_inner();
+        from_canonical_bytes(&resp.result_cbor)
     }
 
     async fn list_collection(&self, collection: String) -> Result<Vec<WDBXBlock>> {
@@ -364,5 +408,12 @@ impl WdbxStore for WdbxClient {
             .map_err(map_status)?
             .into_inner();
         from_canonical_bytes(&resp.tables_cbor)
+    }
+}
+
+fn approx_ef(mode: wdbx::SearchMode) -> u32 {
+    match mode {
+        wdbx::SearchMode::Exact => 0,
+        wdbx::SearchMode::Approx { ef } => u32::try_from(ef.max(1)).unwrap_or(u32::MAX),
     }
 }

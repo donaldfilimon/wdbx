@@ -6,11 +6,12 @@ use proptest::prelude::*;
 use std::collections::{BTreeMap, HashMap};
 use std::fs;
 use std::path::Path;
+use wdbx::Metric;
 use wdbx::cbor::validate_canonical_cbor;
 use wdbx::wal::{list_segments, verify_wal_segments};
 use wdbx::{
     BlockDraft, BlockId, Db, DbOptions, FsyncPolicy, NodeSigner, ProvEdge, ProvEdgeKind,
-    RetrievalQuery, WalPayload, from_canonical_bytes, to_canonical_bytes,
+    RetrievalQuery, SearchMode, WalPayload, from_canonical_bytes, to_canonical_bytes,
 };
 
 fn opts(shards: usize) -> DbOptions {
@@ -307,6 +308,48 @@ proptest! {
     }
 }
 
+fn assert_same_topk(exact: &[wdbx::IndexHit], approx: &[wdbx::IndexHit], ctx: &str) {
+    assert_eq!(exact.len(), approx.len(), "{ctx}: result sizes differ");
+    let e: std::collections::HashSet<_> = exact.iter().map(|h| h.block_id).collect();
+    let boundary = exact.last().map(|h| h.score).unwrap_or(0.0);
+    for h in approx {
+        assert!(
+            e.contains(&h.block_id) || (h.score - boundary).abs() < 1e-4,
+            "{ctx}: approx returned a block outside the exact top-k"
+        );
+    }
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(24))]
+
+    #[test]
+    fn approximate_search_tracks_exact_search_through_writes_and_rewinds(
+        ops in proptest::collection::vec(op(), 1..45),
+        q in any::<[i8; 4]>(),
+    ) {
+        let dir = tempfile::tempdir().unwrap();
+        let db = Db::open(dir.path(), opts(3)).unwrap();
+        let mut qv: Vec<f32> = q.iter().map(|x| *x as f32 / 16.0).collect();
+        qv[0] += 0.5;
+        // Query after every op so the cache takes the incremental path, not only rebuilds.
+        for i in 0..ops.len() {
+            run_ops(&db, &ops[i..=i]);
+            for metric in [Metric::Cosine, Metric::L2] {
+                let exact = db.search_vectors("c0", "e", &qv, metric, 5).unwrap();
+                let approx = db
+                    .search_vectors_with("c0", "e", &qv, metric, 5, SearchMode::Approx { ef: 64 })
+                    .unwrap();
+                for h in &approx {
+                    let b = db.get(&h.block_id);
+                    prop_assert!(b.is_some_and(|b| b.collection == "c0"), "dead or foreign block returned");
+                }
+                assert_same_topk(&exact, &approx, &format!("op {i} {metric:?}"));
+            }
+        }
+    }
+}
+
 /// Exhaustive power-loss sweep: truncate the WAL at every byte offset inside the last few
 /// records and require a clean reopen to a state that existed. Slow; run in release.
 #[test]
@@ -360,6 +403,76 @@ fn copy_dir(src: &Path, dst: &Path) {
             copy_dir(&e.path(), &to);
         } else if e.file_name() != "wdbx.lock" {
             fs::copy(e.path(), to).unwrap();
+        }
+    }
+}
+
+#[test]
+fn approximate_search_hides_deleted_and_rewound_blocks_after_cache_warmup() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(dir.path(), opts(2)).unwrap();
+    let put = |text: &str, v: Vec<f32>| {
+        let mut d = BlockDraft::simple("c", text, 1);
+        d.state_summary.reservoir_embedding = Some(v);
+        d.state_summary.embedder_id = Some("e".into());
+        db.put_block(d).unwrap().block_id
+    };
+    let near = put("near", vec![1.0, 0.0, 0.0]);
+    for i in 0..8 {
+        put(&format!("far{i}"), vec![0.1 * i as f32, 1.0, 0.5]);
+    }
+    let mode = SearchMode::Approx { ef: 32 };
+    let top = |db: &Db| {
+        db.search_vectors_with("c", "e", &[1.0, 0.0, 0.0], Metric::Cosine, 1, mode)
+            .unwrap()
+    };
+    assert_eq!(top(&db)[0].block_id, near, "cache warm, nearest found");
+
+    db.delete_block(near, "gone").unwrap();
+    assert_ne!(
+        top(&db)[0].block_id,
+        near,
+        "deleted block must not be returned (incremental path)"
+    );
+
+    let anchor = db.stats().head_seq;
+    let late = put("late", vec![0.99, 0.01, 0.0]);
+    assert_eq!(top(&db)[0].block_id, late, "incremental insert visible");
+    db.rewind_collection("c".to_string(), anchor, "undo late")
+        .unwrap();
+    assert_ne!(
+        top(&db)[0].block_id,
+        late,
+        "rewound block must not be returned (rebuild path)"
+    );
+}
+
+#[test]
+fn oversized_ef_is_clamped_and_cache_eviction_keeps_answers_correct() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(dir.path(), opts(2)).unwrap();
+    // More (collection, embedder) keys than the cache holds, each with one distinctive vector.
+    let keys = wdbx::approx::MAX_CACHED_GRAPHS + 6;
+    let mut ids = Vec::new();
+    for i in 0..keys {
+        let mut d = BlockDraft::simple("multi", format!("k{i}"), i as i64);
+        d.state_summary.reservoir_embedding = Some(vec![1.0, i as f32, 0.5]);
+        d.state_summary.embedder_id = Some(format!("emb{i}"));
+        ids.push(db.put_block(d).unwrap().block_id);
+    }
+    for round in 0..2 {
+        for (i, id) in ids.iter().enumerate() {
+            let hits = db
+                .search_vectors_with(
+                    "multi",
+                    &format!("emb{i}"),
+                    &[1.0, i as f32, 0.5],
+                    Metric::L2,
+                    1,
+                    SearchMode::Approx { ef: usize::MAX },
+                )
+                .unwrap();
+            assert_eq!(hits[0].block_id, *id, "round {round} key {i}");
         }
     }
 }

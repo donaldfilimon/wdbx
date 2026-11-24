@@ -1,4 +1,5 @@
 pub mod anomaly;
+pub mod approx;
 pub mod blobs;
 pub mod cbor;
 pub mod checkpoint;
@@ -6,6 +7,7 @@ pub mod crypto;
 pub mod dek;
 pub mod error;
 pub mod fsutil;
+pub mod hnsw;
 pub mod index;
 pub mod mvcc;
 pub mod pattern;
@@ -19,6 +21,7 @@ pub mod wal;
 pub mod write_gate;
 
 pub use anomaly::AnomalyReport;
+pub use approx::SearchMode;
 pub use cbor::{CANONICAL_PROFILE_ID, commitment_digest, from_canonical_bytes, to_canonical_bytes};
 pub use crypto::{KeyCheckOutcome, KeyRecord, KeyRegistry, KeyStatus, NodeSigner};
 pub use error::{Result, WdbxError};
