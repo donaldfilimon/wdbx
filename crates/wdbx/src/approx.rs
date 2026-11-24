@@ -133,12 +133,20 @@ impl ApproxCache {
             return Ok(Vec::new());
         };
         let dead = &e.dead;
-        // Over-fetch so filtered dead nodes don't starve the result.
-        let beam = ef
-            .max(k)
-            .saturating_add(dead.len().min(ef.max(k)))
-            .min(MAX_EF * 2);
-        index.search(query, k, beam, |id| !dead.contains(id))
+        // Deleted nodes stay in the graph until a rebuild and are filtered out of the results, so
+        // they can crowd the live ones out of the beam. Start with room for the dead nodes
+        // (capped, as before, so the common case stays cheap) and widen only while there are too
+        // few live hits and the beam does not yet cover the graph. Dead nodes are at most a
+        // quarter of the graph (a rebuild happens past that), so the widening is bounded.
+        let want = k.min(index.len().saturating_sub(dead.len()));
+        let mut beam = ef.max(k).saturating_add(dead.len()).min(MAX_EF * 2);
+        loop {
+            let hits = index.search(query, k, beam, |id| !dead.contains(id))?;
+            if hits.len() >= want || beam >= index.len() {
+                return Ok(hits);
+            }
+            beam = beam.saturating_mul(2).min(index.len());
+        }
     }
 }
 

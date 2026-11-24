@@ -476,3 +476,36 @@ fn oversized_ef_is_clamped_and_cache_eviction_keeps_answers_correct() {
         }
     }
 }
+
+#[test]
+fn approximate_search_still_returns_k_hits_after_the_nearest_blocks_are_deleted() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(dir.path(), opts(2)).unwrap();
+    let ids: Vec<_> = (0..20)
+        .map(|i| {
+            let mut d = BlockDraft::simple("c", format!("b{i}"), 1);
+            let a = i as f32 * 0.07;
+            d.state_summary.reservoir_embedding = Some(vec![a.cos(), a.sin(), 0.0]);
+            d.state_summary.embedder_id = Some("e".into());
+            db.put_block(d).unwrap().block_id
+        })
+        .collect();
+    let mode = SearchMode::Approx { ef: 1 };
+    let search = |db: &Db, k| {
+        db.search_vectors_with("c", "e", &[1.0, 0.0, 0.0], Metric::Cosine, k, mode)
+            .unwrap()
+    };
+    assert_eq!(search(&db, 1).len(), 1, "cache warm");
+
+    db.delete_block(ids[0], "gone").unwrap();
+    db.delete_block(ids[1], "gone").unwrap();
+
+    for k in [1, 3] {
+        let hits = search(&db, k);
+        assert_eq!(hits.len(), k, "k={k}: 18 live blocks, so {k} hits");
+        assert!(
+            hits.iter()
+                .all(|h| h.block_id != ids[0] && h.block_id != ids[1])
+        );
+    }
+}

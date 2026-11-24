@@ -737,6 +737,43 @@
           "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 25 filtered out; finished in 0.11s"
         ]
       }
+    },
+    {
+      "id": "I9",
+      "text": "Approximate search returns k live hits after the nearest blocks are deleted (returned 0 of 1 with 18 live blocks)",
+      "check": "cargo test -p wdbx --locked --test props approximate_search_still_returns_k_hits",
+      "status": "done",
+      "at": "2026-11-24T12:43:46+00:00",
+      "baseline": {
+        "command": "cargo test -p wdbx --locked --test props approximate_search_still_returns_k_hits",
+        "exit_code": 101,
+        "at": "2026-11-24T12:43:46+00:00",
+        "tail": [
+          "",
+          "",
+          "failures:",
+          "    approximate_search_still_returns_k_hits_after_the_nearest_blocks_are_deleted",
+          "",
+          "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 13 filtered out; finished in 0.04s",
+          "",
+          "error: test failed, to rerun pass `-p wdbx --test props`"
+        ]
+      },
+      "evidence": {
+        "command": "cargo test -p wdbx --locked --test props approximate_search_still_returns_k_hits",
+        "exit_code": 0,
+        "at": "2026-11-24T12:48:58+00:00",
+        "tail": [
+          "Compiling wdbx v0.1.0 (/Users/donald/sources/repos/wdbx/crates/wdbx)",
+          "    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.34s",
+          "     Running tests/props.rs (target/debug/build/wdbx/4b46b8f58cc6a961/out/props-4b46b8f58cc6a961)",
+          "",
+          "running 1 test",
+          "test approximate_search_still_returns_k_hits_after_the_nearest_blocks_are_deleted ... ok",
+          "",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 13 filtered out; finished in 0.05s"
+        ]
+      }
     }
   ],
   "runs": [
@@ -781,5 +818,5 @@
       ]
     }
   ],
-  "updated": "2026-11-24T12:42:56+00:00"
+  "updated": "2026-11-24T12:49:02+00:00"
 }
