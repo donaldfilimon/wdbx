@@ -2,13 +2,13 @@
 
 Goal: DO EVERYTHING AND SHOW ALL (full-send on wdbx; earlier brief in this session: Finish wdbx. Continue from any existing branch and docs/STATUS.md. 1. Work out what it is and summarize it at the top of STATUS.md. 2. Get it building and tested, with a README quickstart that works. 3. Rules: own task/ branch, failing test first, full build/fmt/lint (-D warnings)/test gate before each commit, small commits, no push/force/reset/delete, tag numbers measured vs from a log. 4. Keep STATUS.md current with questions for Donald. 5. Use superpowers and Rust skills. 6. Stop and ask before architecture changes or secrets.)
 
-Created 2026-11-24T08:24:22+00:00 · updated 2026-11-24T13:18:12+00:00
+Created 2026-11-24T08:24:22+00:00 · updated 2026-11-24T13:37:30+00:00
 
 ## Requirements
 
 | ID | Status | Requirement | Check | Last result |
 |---|---|---|---|---|
-| R1 | done | docs/STATUS.md opens with a summary of what WDBX is, tags numbers (measured vs from a log), and keeps 'Next steps' and 'Blocked on Donald' sections | `grep -q '^## What WDBX is' docs/STATUS.md && grep -q '^## Next steps' docs/STATUS.md && grep -q '^## Blocked on Donald' docs/STATUS.md && grep -q '●' docs/STATUS.md && grep -q '◆' docs/STATUS.md && test "$(grep -n '^## ' docs/STATUS.md \| head -1 \| cut -d: -f2-)" = '## What WDBX is'` | exit 0 at 2026-11-24T13:14:59+00:00 |
+| R1 | done | docs/STATUS.md opens with a summary of what WDBX is, tags numbers (measured vs from a log), and keeps 'Next steps' and 'Blocked on Donald' sections | `grep -q '^## What WDBX is' docs/STATUS.md && grep -q '^## Next steps' docs/STATUS.md && grep -q '^## Blocked on Donald' docs/STATUS.md && grep -q '●' docs/STATUS.md && grep -q '◆' docs/STATUS.md && test "$(grep -n '^## ' docs/STATUS.md \| head -1 \| cut -d: -f2-)" = '## What WDBX is'` | exit 0 at 2026-11-24T13:37:29+00:00 |
 | R2 | done | README quickstart runs as written against the built binary | `cargo test -p wdbx-cli --locked --test readme_quickstart` | exit 0 at 2026-11-24T13:15:00+00:00 |
 | R3 | done | wdbx search: nearest blocks with text, sealed text withheld, bad --vector rejected | `cargo test -p wdbx-cli --locked --test cli search_` | exit 0 at 2026-11-24T13:15:00+00:00 |
 | R4 | done | wdbxd accepts PutBlocksBatch requests over 4 MiB (e2e finding T2-F01-01) | `cargo test -p wdbx-client --locked --test uds_roundtrip batch_request_over_four_mebibytes` | exit 0 at 2026-11-24T13:15:00+00:00 |
