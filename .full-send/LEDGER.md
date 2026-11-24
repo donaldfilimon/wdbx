@@ -2,31 +2,31 @@
 
 Goal: DO EVERYTHING AND SHOW ALL (full-send on wdbx; earlier brief in this session: Finish wdbx. Continue from any existing branch and docs/STATUS.md. 1. Work out what it is and summarize it at the top of STATUS.md. 2. Get it building and tested, with a README quickstart that works. 3. Rules: own task/ branch, failing test first, full build/fmt/lint (-D warnings)/test gate before each commit, small commits, no push/force/reset/delete, tag numbers measured vs from a log. 4. Keep STATUS.md current with questions for Donald. 5. Use superpowers and Rust skills. 6. Stop and ask before architecture changes or secrets.)
 
-Created 2026-11-24T08:24:22+00:00 · updated 2026-11-24T09:36:25+00:00
+Created 2026-11-24T08:24:22+00:00 · updated 2026-11-24T09:40:32+00:00
 
 ## Requirements
 
 | ID | Status | Requirement | Check | Last result |
 |---|---|---|---|---|
-| R1 | done | docs/STATUS.md opens with a summary of what WDBX is, tags numbers (measured vs from a log), and keeps 'Next steps' and 'Blocked on Donald' sections | `grep -q '^## What WDBX is' docs/STATUS.md && grep -q '^## Next steps' docs/STATUS.md && grep -q '^## Blocked on Donald' docs/STATUS.md && grep -q '●' docs/STATUS.md && grep -q '◆' docs/STATUS.md && test "$(grep -n '^## ' docs/STATUS.md \| head -1 \| cut -d: -f2-)" = '## What WDBX is'` | exit 0 at 2026-11-24T08:38:23+00:00 |
-| R2 | done | README quickstart runs as written against the built binary | `cargo test -p wdbx-cli --locked --test readme_quickstart` | exit 0 at 2026-11-24T08:38:23+00:00 |
-| R3 | done | wdbx search: nearest blocks with text, sealed text withheld, bad --vector rejected | `cargo test -p wdbx-cli --locked --test cli search_` | exit 0 at 2026-11-24T08:38:24+00:00 |
-| R4 | done | wdbxd accepts PutBlocksBatch requests over 4 MiB (e2e finding T2-F01-01) | `cargo test -p wdbx-client --locked --test uds_roundtrip batch_request_over_four_mebibytes` | exit 0 at 2026-11-24T08:38:24+00:00 |
-| R5 | done | README command 'wdbx token keygen --out client.key' writes an owner-only key | `cargo test -p wdbx-cli --locked --test cli token_keygen` | exit 0 at 2026-11-24T08:38:33+00:00 |
-| R6 | done | CLI read commands work on a stopped replica's directory; writes are refused with a leader message | `cargo test -p wdbx-cli --locked --test cli replica` | exit 0 at 2026-11-24T08:38:34+00:00 |
-| R7 | done | Long ignored tests pass in release (power-loss sweep, 10k x 384 HNSW recall, encrypted batch timing) | `cargo test --workspace --release --locked -- --ignored` | exit 0 at 2026-11-24T08:38:34+00:00 |
-| R8 | done | docs/BENCHMARKS.md is generated output naming a commit and the run conditions | `grep -q 'Git Commit:\*\* `[0-9a-f]\{7\}`' docs/BENCHMARKS.md && grep -q 'Run conditions' docs/BENCHMARKS.md && grep -q 'Invalid blocks accepted: 0' docs/BENCHMARKS.md` | exit 0 at 2026-11-24T08:40:54+00:00 |
-| R9 | done | Full gate ./check.sh passes (fmt --check, clippy -D warnings, all tests, release build) | `CARGO_BUILD_JOBS=1 ./check.sh` | exit 0 at 2026-11-24T08:40:54+00:00 |
-| R10 | done | Read commands (stats, verify, dump, at, search, gc, rewind) on a missing store exit 1 with 'no WDBX store' and create nothing | `cargo test -p wdbx-cli --locked --test cli read_commands_on_a_missing_store` | exit 0 at 2026-11-24T08:41:39+00:00 |
-| R11 | done | wdbx search rejects non-finite query values | `cargo test -p wdbx-cli --locked --test cli search_rejects_a_vector_with_a_non_finite` | exit 0 at 2026-11-24T08:41:39+00:00 |
-| R12 | done | CLI errors print as 'error: <message>' with exit 1, not Debug structs | `cargo test -p wdbx-cli --locked --test cli errors_are_printed_as_messages` | exit 0 at 2026-11-24T08:41:39+00:00 |
-| R13 | done | Every wdbx and wdbx token subcommand has a --help description | `cargo test -p wdbx-cli --locked --test cli every_subcommand_has_a_description` | exit 0 at 2026-11-24T08:41:40+00:00 |
-| R14 | done | wdbxd binary: owner-only socket, clean SIGTERM exit, TCP refuses to start without authorized keys | `cargo test -p wdbx-server --locked --test wdbxd` | exit 0 at 2026-11-24T08:41:40+00:00 |
-| R15 | done | BENCHMARKS.md run time is not later than its commit | `grep -q 'between about 03:15 and 03:21 EST' docs/BENCHMARKS.md && test "$(git log -1 --format=%ad --date=format:%H%M 7a94e06)" -ge 0321` | exit 0 at 2026-11-24T08:41:40+00:00 |
-| R16 | done | verify --from and --to must be given together (no silent whole-log verify) | `cargo test -p wdbx-cli --locked --test cli verify_range_needs_both_ends` | exit 0 at 2026-11-24T08:41:40+00:00 |
-| R17 | done | verify refuses a range that is empty, inverted or past the head | `cargo test -p wdbx-cli --locked --test cli verify_rejects_a_range_that_checks_nothing` | exit 0 at 2026-11-24T08:42:20+00:00 |
-| R18 | done | A directory with only an empty wal/ is not treated as a store (no key material written by a read) | `cargo test -p wdbx-cli --locked --test cli a_directory_with_only_an_empty_wal` | exit 0 at 2026-11-24T08:42:21+00:00 |
-| R19 | done | Every read command (stats, verify, dump, at, search) works on a replica directory | `cargo test -p wdbx-cli --locked --test cli every_read_command_works_on_a_replica` | exit 0 at 2026-11-24T08:42:22+00:00 |
+| R1 | done | docs/STATUS.md opens with a summary of what WDBX is, tags numbers (measured vs from a log), and keeps 'Next steps' and 'Blocked on Donald' sections | `grep -q '^## What WDBX is' docs/STATUS.md && grep -q '^## Next steps' docs/STATUS.md && grep -q '^## Blocked on Donald' docs/STATUS.md && grep -q '●' docs/STATUS.md && grep -q '◆' docs/STATUS.md && test "$(grep -n '^## ' docs/STATUS.md \| head -1 \| cut -d: -f2-)" = '## What WDBX is'` | exit 0 at 2026-11-24T09:37:38+00:00 |
+| R2 | done | README quickstart runs as written against the built binary | `cargo test -p wdbx-cli --locked --test readme_quickstart` | exit 0 at 2026-11-24T09:37:38+00:00 |
+| R3 | done | wdbx search: nearest blocks with text, sealed text withheld, bad --vector rejected | `cargo test -p wdbx-cli --locked --test cli search_` | exit 0 at 2026-11-24T09:37:39+00:00 |
+| R4 | done | wdbxd accepts PutBlocksBatch requests over 4 MiB (e2e finding T2-F01-01) | `cargo test -p wdbx-client --locked --test uds_roundtrip batch_request_over_four_mebibytes` | exit 0 at 2026-11-24T09:37:39+00:00 |
+| R5 | done | README command 'wdbx token keygen --out client.key' writes an owner-only key | `cargo test -p wdbx-cli --locked --test cli token_keygen` | exit 0 at 2026-11-24T09:37:46+00:00 |
+| R6 | done | CLI read commands work on a stopped replica's directory; writes are refused with a leader message | `cargo test -p wdbx-cli --locked --test cli replica` | exit 0 at 2026-11-24T09:37:47+00:00 |
+| R7 | done | Long ignored tests pass in release (power-loss sweep, 10k x 384 HNSW recall, encrypted batch timing) | `cargo test --workspace --release --locked -- --ignored` | exit 0 at 2026-11-24T09:37:47+00:00 |
+| R8 | done | docs/BENCHMARKS.md is generated output naming a commit and the run conditions | `grep -q 'Git Commit:\*\* `[0-9a-f]\{7\}`' docs/BENCHMARKS.md && grep -q 'Run conditions' docs/BENCHMARKS.md && grep -q 'Invalid blocks accepted: 0' docs/BENCHMARKS.md` | exit 0 at 2026-11-24T09:39:45+00:00 |
+| R9 | done | Full gate ./check.sh passes (fmt --check, clippy -D warnings, all tests, release build) | `CARGO_BUILD_JOBS=1 ./check.sh` | exit 0 at 2026-11-24T09:39:45+00:00 |
+| R10 | done | Read commands (stats, verify, dump, at, search, gc, rewind) on a missing store exit 1 with 'no WDBX store' and create nothing | `cargo test -p wdbx-cli --locked --test cli read_commands_on_a_missing_store` | exit 0 at 2026-11-24T09:40:26+00:00 |
+| R11 | done | wdbx search rejects non-finite query values | `cargo test -p wdbx-cli --locked --test cli search_rejects_a_vector_with_a_non_finite` | exit 0 at 2026-11-24T09:40:26+00:00 |
+| R12 | done | CLI errors print as 'error: <message>' with exit 1, not Debug structs | `cargo test -p wdbx-cli --locked --test cli errors_are_printed_as_messages` | exit 0 at 2026-11-24T09:40:27+00:00 |
+| R13 | done | Every wdbx and wdbx token subcommand has a --help description | `cargo test -p wdbx-cli --locked --test cli every_subcommand_has_a_description` | exit 0 at 2026-11-24T09:40:27+00:00 |
+| R14 | done | wdbxd binary: owner-only socket, clean SIGTERM exit, TCP refuses to start without authorized keys | `cargo test -p wdbx-server --locked --test wdbxd` | exit 0 at 2026-11-24T09:40:27+00:00 |
+| R15 | done | BENCHMARKS.md run time is not later than its commit | `grep -q 'between about 03:15 and 03:21 EST' docs/BENCHMARKS.md && test "$(git log -1 --format=%ad --date=format:%H%M 7a94e06)" -ge 0321` | exit 0 at 2026-11-24T09:40:30+00:00 |
+| R16 | done | verify --from and --to must be given together (no silent whole-log verify) | `cargo test -p wdbx-cli --locked --test cli verify_range_needs_both_ends` | exit 0 at 2026-11-24T09:40:30+00:00 |
+| R17 | done | verify refuses a range that is empty, inverted or past the head | `cargo test -p wdbx-cli --locked --test cli verify_rejects_a_range_that_checks_nothing` | exit 0 at 2026-11-24T09:40:30+00:00 |
+| R18 | done | A directory with only an empty wal/ is not treated as a store (no key material written by a read) | `cargo test -p wdbx-cli --locked --test cli a_directory_with_only_an_empty_wal` | exit 0 at 2026-11-24T09:40:31+00:00 |
+| R19 | done | Every read command (stats, verify, dump, at, search) works on a replica directory | `cargo test -p wdbx-cli --locked --test cli every_read_command_works_on_a_replica` | exit 0 at 2026-11-24T09:40:31+00:00 |
 
 ## Assumptions
 
@@ -47,3 +47,4 @@ Created 2026-11-24T08:24:22+00:00 · updated 2026-11-24T09:36:25+00:00
 ## Runs
 
 - 2026-11-24T08:46:00+00:00 · finish · claude-code · wdbx finished on task/wdbx-finish: STATUS summary, tested README quickstart, wdbx search, wdbxd 256 MiB requests, bare-file key writes, CLI on replica dirs, benchmarks regenerated quiet; three audit rounds folded in (missing-store guard, finite vectors, readable errors, help text, wdbxd binary test, verify ranges). Gate 102 passed. main fast-forwarded locally per A2; not pushed. (f18972e, 56b0907, 2ebcff5, 88ce3a6, ebb49e1, 9b3163a, 7a94e06, 67e2e08, 5b387d0, d6937eb, 58666bd, 441f09f)
+- 2026-11-24T09:40:32+00:00 · improve · claude-code · Improve pass: I1 checkpoint failure no longer fails a committed write (Db::last_checkpoint_error), I2 blob GC collects stale *.tmp, I3 dump lists whole log and rejects bad ranges, I4 replication-key refuses a missing store. Candidates from a fresh bug review; 4 kept, 0 rejected; stopped as the rest were low value or not deterministically testable. Gate 106 passed. main fast-forwarded. (690b060, bf93ef9, 2128210)
