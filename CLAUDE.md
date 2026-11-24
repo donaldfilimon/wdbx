@@ -29,7 +29,7 @@ Both binaries take `--data-dir` (env `WDBX_HOME`, default `~/Library/Application
 
 ## Architecture
 
-Workspace crates and dependency direction: `wdbx` (core library, everything real lives here) ← `wdbx-proto` (tonic/prost types, transport only) ← `wdbx-server` (`wdbxd`) and `wdbx-client`; `wdbx-cli` depends only on `wdbx` and opens the store directly. Every CLI command opens the store through `open_store` in `wdbx-cli/src/main.rs`, which opens a replica's directory read-only.
+Workspace crates and dependency direction: `wdbx` (core library, everything real lives here) ← `wdbx-proto` (tonic/prost types, transport only) ← `wdbx-server` (`wdbxd`) and `wdbx-client`; `wdbx-cli` depends only on `wdbx` and opens the store directly. CLI commands open the store through `open_store` in `wdbx-cli/src/main.rs`, which opens a replica's directory read-only; commands that need existing data go through `open_existing_store`, which refuses a directory without `wal/` and `keys.cbor` instead of creating a store.
 
 **API compatibility.** `../abi` and `../abbey` depend on these crates by path. Keep changes additive: add methods (trait methods with default bodies), not fields on public structs built by literal (`DbOptions`, `WalOpenReport`, `RetrievalQuery`); add proto fields, never renumber. Post API or Cargo changes in the shared coordination LOG.
 

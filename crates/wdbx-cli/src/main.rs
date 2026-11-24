@@ -52,7 +52,8 @@ enum TokenCmd {
 
 #[derive(Debug, Subcommand)]
 enum Cmd {
-    /// Re-check the WAL hash chain and every block's digest, signature and key; exit 2 on issues.
+    /// Re-check the WAL hash chain and every block's digest, signature and key; exit 2 on issues
+    /// (a usage error also exits 2, before anything is checked and with nothing on stdout).
     Verify {
         /// First WAL seq to check (needs `--to`; default: the whole log).
         #[arg(long, requires = "to")]
@@ -141,7 +142,16 @@ fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
         Cmd::Verify { from, to } => {
             let db = open_existing_store(&dir)?;
             let range = match (from, to) {
-                (Some(a), Some(b)) => Some((a, b)),
+                (Some(a), Some(b)) => {
+                    let head = db.stats().head_seq;
+                    if a == 0 || a > b || b > head {
+                        return Err(format!(
+                            "verify range {a}..={b} is empty or past the head (seqs run 1..={head})"
+                        )
+                        .into());
+                    }
+                    Some((a, b))
+                }
                 _ => None,
             };
             let rep = db.verify(range)?;
@@ -635,8 +645,13 @@ fn open_store(dir: &std::path::Path) -> wdbx::Result<Db> {
 /// [`open_store`] it never creates a store, so a mistyped `--data-dir` is an error rather than an
 /// empty result.
 fn open_existing_store(dir: &std::path::Path) -> Result<Db, Box<dyn std::error::Error>> {
-    if !dir.join("wal").is_dir() {
-        return Err(format!("no WDBX store at {} (no wal/ directory)", dir.display()).into());
+    // Every store has its WAL directory and its signing-key registry from the first open.
+    if !dir.join("wal").is_dir() || !dir.join("keys.cbor").is_file() {
+        return Err(format!(
+            "no WDBX store at {} (expected wal/ and keys.cbor)",
+            dir.display()
+        )
+        .into());
     }
     Ok(open_store(dir)?)
 }

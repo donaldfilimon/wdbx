@@ -252,3 +252,61 @@ fn verify_range_needs_both_ends() {
         assert!(out.stdout.is_empty(), "{args:?} verified anyway");
     }
 }
+
+#[test]
+fn verify_rejects_a_range_that_checks_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = dir.path().join("store");
+    stdout_json(&wdbx(&store, &["put-batch"], Some(NOTES)));
+
+    for args in [
+        &["verify", "--from", "2", "--to", "1"][..],
+        &["verify", "--from", "1", "--to", "99"][..],
+    ] {
+        let out = wdbx(&store, args, None);
+
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(1), "{args:?}: {stderr}");
+        assert!(stderr.contains("range"), "{args:?}: {stderr}");
+        assert!(out.stdout.is_empty(), "{args:?} reported a result");
+    }
+}
+
+#[test]
+fn a_directory_with_only_an_empty_wal_is_not_a_store() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = dir.path().join("empty");
+    std::fs::create_dir_all(store.join("wal")).unwrap();
+
+    let out = wdbx(&store, &["stats"], None);
+
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("no WDBX store"));
+    assert!(
+        !store.join("keys.cbor").exists(),
+        "a read command wrote key material"
+    );
+}
+
+#[test]
+fn every_read_command_works_on_a_replica_directory() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = empty_replica_store(dir.path());
+    let reads: [&[&str]; 5] = [
+        &["stats"],
+        &["verify"],
+        &["dump"],
+        &["at", "0"],
+        &["search", "notes", "--vector", "[1, 0, 0]"],
+    ];
+
+    for args in reads {
+        let out = wdbx(&store, args, None);
+
+        assert!(
+            out.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+}

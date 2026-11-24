@@ -25,7 +25,7 @@ Owner: `claude wdbx/e53d1fda`, on Donald's "Finish wdbx" brief. Work is on branc
 
 It builds, the gate passes, and the README quickstart runs as written.
 
-- **Gate** `./check.sh` (fmt, clippy `-D warnings`, tests, release build): rc=0 before every commit; at the full-send close it ran 99 passed, 0 failed, 3 ignored ● (see `.full-send/LEDGER.md` for the run). Baseline at `ae8c170` before any change: rc=0, 84 passed ●.
+- **Gate** `./check.sh` (fmt, clippy `-D warnings`, tests, release build): rc=0 before every commit; at the full-send close it ran 102 passed, 0 failed, 3 ignored ● (see `.full-send/LEDGER.md` for the run). Baseline at `ae8c170` before any change: rc=0, 84 passed ●.
 - **Long tests** `cargo test --workspace --release --locked -- --ignored`: rc=0, 3 passed at `2ebcff5` and again at `7a94e06` (ledger R7) ● (power-loss sweep over every byte of the WAL tail, 83 s; HNSW recall on 10,000 × 384; encrypted batch of 200 blocks in 249 ms, with the machine at load average 48 or more. The earlier quiet-machine figure was 0.10–0.14 s ◆).
 - **Known weakness of the gate:** two tests assert wall-clock bounds (`durability::sequential_encrypted_put_scales` under 60 s, `integration::sequential_single_put_scales_without_quadratic_stall` under 10 s). They passed in seven gates and failed three times on a docs-only diff while the load average was 76 to 333 ● (179 s, 42.7 s and 12.4 s). Run alone, the integration one takes 3.3 to 3.7 s ●. They measure contention as well as the code; I left them unchanged.
 - **README quickstart**: `crates/wdbx-cli/tests/readme_quickstart.rs` runs the README block on every gate ●. Also run by hand against `target/release/wdbx`: exit 0 ●.
@@ -43,7 +43,10 @@ Commits on `task/wdbx-finish`, each gated before it was made:
 | `9b3163a`, `7a94e06` | Docs; benchmarks regenerated on a quiet machine | |
 | `67e2e08` | Read commands on a missing store fail instead of creating one; finite `--vector`; `error: <message>` output; help text for every command | Found by the full-send audit: a mistyped `--data-dir` printed empty hits with exit 0 ●. |
 | `5b387d0` | `wdbxd` binary smoke test; doc corrections | Audit: no test ran the daemon binary; the benchmark doc gave a wrong run time. |
-| next commit | `gc` and `rewind` covered by the missing-store test; `verify --from`/`--to` must come together; `Locked` wording | Audit round 2. |
+| `d6937eb` | Full-send ledger and plan (`.full-send/`, `docs/plans/2026-11-24-full-send.md`) | |
+| `58666bd` | `gc` and `rewind` covered by the missing-store test; `verify --from`/`--to` must come together; `Locked` wording | Audit round 2. |
+| final code commit of the run | `verify` refuses an empty or past-head range; a directory needs `wal/` and `keys.cbor` to count as a store; every read command tested on a replica directory | Audit round 3: `verify --from 2 --to 1` printed `"ok": true` after checking nothing ●. |
+| last commit | Full-send run record | |
 
 API and dependencies: no dependency or `Cargo.lock` change. One additive public function, `wdbx::replica::ReplicaConfig::load`. No existing type or signature changed, so `../abi` and `../abbey` build unchanged.
 

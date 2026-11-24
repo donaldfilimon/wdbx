@@ -27,7 +27,7 @@ JSON
 # The two notes nearest a query vector. Sealed text is never printed.
 wdbx --data-dir ./store search notes --vector '[0.9, 0.1, 0]' --k 2
 
-# Re-check the hash chain and every digest and signature. Exit status 2 means a problem.
+# Re-check the hash chain and every digest and signature. Exit status 2 with "ok": false means a problem.
 wdbx --data-dir ./store verify
 
 # Rewind to the state after the second write. This appends a record; nothing is truncated.

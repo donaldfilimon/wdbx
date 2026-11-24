@@ -13,7 +13,7 @@
       "evidence": {
         "command": "grep -q '^## What WDBX is' docs/STATUS.md && grep -q '^## Next steps' docs/STATUS.md && grep -q '^## Blocked on Donald' docs/STATUS.md && grep -q '\u25cf' docs/STATUS.md && grep -q '\u25c6' docs/STATUS.md && test \"$(grep -n '^## ' docs/STATUS.md | head -1 | cut -d: -f2-)\" = '## What WDBX is'",
         "exit_code": 0,
-        "at": "2026-11-24T08:24:56+00:00",
+        "at": "2026-11-24T08:38:23+00:00",
         "tail": []
       }
     },
@@ -27,15 +27,15 @@
       "evidence": {
         "command": "cargo test -p wdbx-cli --locked --test readme_quickstart",
         "exit_code": 0,
-        "at": "2026-11-24T08:24:56+00:00",
+        "at": "2026-11-24T08:38:23+00:00",
         "tail": [
-          "Finished `test` profile [unoptimized + debuginfo] target(s) in 0.30s",
+          "Finished `test` profile [unoptimized + debuginfo] target(s) in 0.25s",
           "     Running tests/readme_quickstart.rs (target/debug/build/wdbx-cli/2656b057367962a5/out/readme_quickstart-2656b057367962a5)",
           "",
           "running 1 test",
           "test readme_quickstart_runs_as_written ... ok",
           "",
-          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s"
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s"
         ]
       }
     },
@@ -49,16 +49,16 @@
       "evidence": {
         "command": "cargo test -p wdbx-cli --locked --test cli search_",
         "exit_code": 0,
-        "at": "2026-11-24T08:24:56+00:00",
+        "at": "2026-11-24T08:38:24+00:00",
         "tail": [
-          "     Running tests/cli.rs (target/debug/build/wdbx-cli/f9307b52efc6c7fb/out/cli-f9307b52efc6c7fb)",
           "",
-          "running 3 tests",
-          "test search_lists_nearest_blocks_with_their_text ... ok",
+          "running 4 tests",
+          "test search_rejects_a_vector_with_a_non_finite_number ... ok",
           "test search_rejects_a_vector_that_is_not_a_json_array_of_numbers ... ok",
+          "test search_lists_nearest_blocks_with_their_text ... ok",
           "test search_does_not_print_sealed_text ... ok",
           "",
-          "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.20s"
+          "test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 7 filtered out; finished in 0.26s"
         ]
       }
     },
@@ -72,16 +72,16 @@
       "evidence": {
         "command": "cargo test -p wdbx-client --locked --test uds_roundtrip batch_request_over_four_mebibytes",
         "exit_code": 0,
-        "at": "2026-11-24T08:24:57+00:00",
+        "at": "2026-11-24T08:38:24+00:00",
         "tail": [
-          "   Compiling wdbx-server v0.1.0 (/Users/donald/sources/repos/wdbx/crates/wdbx-server)",
-          "    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.73s",
+          "Compiling wdbx-client v0.1.0 (/Users/donald/sources/repos/wdbx/crates/wdbx-client)",
+          "    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.76s",
           "     Running tests/uds_roundtrip.rs (target/debug/build/wdbx-client/d393894e5e620012/out/uds_roundtrip-d393894e5e620012)",
           "",
           "running 1 test",
           "test batch_request_over_four_mebibytes_is_accepted_over_uds ... ok",
           "",
-          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 1.42s"
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 4.92s"
         ]
       }
     },
@@ -95,15 +95,15 @@
       "evidence": {
         "command": "cargo test -p wdbx-cli --locked --test cli token_keygen",
         "exit_code": 0,
-        "at": "2026-11-24T08:25:07+00:00",
+        "at": "2026-11-24T08:38:33+00:00",
         "tail": [
-          "Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s",
+          "Finished `test` profile [unoptimized + debuginfo] target(s) in 0.21s",
           "     Running tests/cli.rs (target/debug/build/wdbx-cli/f9307b52efc6c7fb/out/cli-f9307b52efc6c7fb)",
           "",
           "running 1 test",
           "test token_keygen_writes_an_owner_only_key_to_a_bare_file_name ... ok",
           "",
-          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.14s"
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.17s"
         ]
       }
     },
@@ -117,7 +117,7 @@
       "evidence": {
         "command": "cargo test -p wdbx-cli --locked --test cli replica",
         "exit_code": 0,
-        "at": "2026-11-24T08:25:08+00:00",
+        "at": "2026-11-24T08:38:34+00:00",
         "tail": [
           "Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s",
           "     Running tests/cli.rs (target/debug/build/wdbx-cli/f9307b52efc6c7fb/out/cli-f9307b52efc6c7fb)",
@@ -126,7 +126,7 @@
           "test stats_reads_a_replica_directory ... ok",
           "test put_batch_on_a_replica_directory_is_refused_and_points_at_the_leader ... ok",
           "",
-          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.18s"
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.21s"
         ]
       }
     },
@@ -140,7 +140,7 @@
       "evidence": {
         "command": "cargo test --workspace --release --locked -- --ignored",
         "exit_code": 0,
-        "at": "2026-11-24T08:26:16+00:00",
+        "at": "2026-11-24T08:38:34+00:00",
         "tail": [
           "",
           "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
@@ -163,7 +163,7 @@
       "evidence": {
         "command": "grep -q 'Git Commit:\\*\\* `[0-9a-f]\\{7\\}`' docs/BENCHMARKS.md && grep -q 'Run conditions' docs/BENCHMARKS.md && grep -q 'Invalid blocks accepted: 0' docs/BENCHMARKS.md",
         "exit_code": 0,
-        "at": "2026-11-24T08:28:41+00:00",
+        "at": "2026-11-24T08:40:54+00:00",
         "tail": []
       }
     },
@@ -177,7 +177,7 @@
       "evidence": {
         "command": "CARGO_BUILD_JOBS=1 ./check.sh",
         "exit_code": 0,
-        "at": "2026-11-24T08:25:08+00:00",
+        "at": "2026-11-24T08:40:54+00:00",
         "tail": [
           "",
           "   Doc-tests wdbx_server",
@@ -186,7 +186,7 @@
           "",
           "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
           "",
-          "    Finished `release` profile [optimized] target(s) in 0.25s"
+          "    Finished `release` profile [optimized] target(s) in 0.15s"
         ]
       }
     },
@@ -201,15 +201,15 @@
       "evidence": {
         "command": "cargo test -p wdbx-cli --locked --test cli read_commands_on_a_missing_store",
         "exit_code": 0,
-        "at": "2026-11-24T08:36:38+00:00",
+        "at": "2026-11-24T08:41:39+00:00",
         "tail": [
-          "Finished `test` profile [unoptimized + debuginfo] target(s) in 0.29s",
+          "Finished `test` profile [unoptimized + debuginfo] target(s) in 0.07s",
           "     Running tests/cli.rs (target/debug/build/wdbx-cli/f9307b52efc6c7fb/out/cli-f9307b52efc6c7fb)",
           "",
           "running 1 test",
           "test read_commands_on_a_missing_store_fail_and_create_nothing ... ok",
           "",
-          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.22s"
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.17s"
         ]
       }
     },
@@ -223,7 +223,7 @@
       "evidence": {
         "command": "cargo test -p wdbx-cli --locked --test cli search_rejects_a_vector_with_a_non_finite",
         "exit_code": 0,
-        "at": "2026-11-24T08:30:18+00:00",
+        "at": "2026-11-24T08:41:39+00:00",
         "tail": [
           "Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s",
           "     Running tests/cli.rs (target/debug/build/wdbx-cli/f9307b52efc6c7fb/out/cli-f9307b52efc6c7fb)",
@@ -231,7 +231,7 @@
           "running 1 test",
           "test search_rejects_a_vector_with_a_non_finite_number ... ok",
           "",
-          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.40s"
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.16s"
         ]
       }
     },
@@ -245,7 +245,7 @@
       "evidence": {
         "command": "cargo test -p wdbx-cli --locked --test cli errors_are_printed_as_messages",
         "exit_code": 0,
-        "at": "2026-11-24T08:30:18+00:00",
+        "at": "2026-11-24T08:41:39+00:00",
         "tail": [
           "Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s",
           "     Running tests/cli.rs (target/debug/build/wdbx-cli/f9307b52efc6c7fb/out/cli-f9307b52efc6c7fb)",
@@ -253,7 +253,7 @@
           "running 1 test",
           "test errors_are_printed_as_messages_not_debug_structs ... ok",
           "",
-          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.20s"
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.16s"
         ]
       }
     },
@@ -267,15 +267,15 @@
       "evidence": {
         "command": "cargo test -p wdbx-cli --locked --test cli every_subcommand_has_a_description",
         "exit_code": 0,
-        "at": "2026-11-24T08:30:19+00:00",
+        "at": "2026-11-24T08:41:40+00:00",
         "tail": [
-          "Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s",
+          "Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s",
           "     Running tests/cli.rs (target/debug/build/wdbx-cli/f9307b52efc6c7fb/out/cli-f9307b52efc6c7fb)",
           "",
           "running 1 test",
           "test every_subcommand_has_a_description_in_help ... ok",
           "",
-          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.27s"
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.12s"
         ]
       }
     },
@@ -289,16 +289,16 @@
       "evidence": {
         "command": "cargo test -p wdbx-server --locked --test wdbxd",
         "exit_code": 0,
-        "at": "2026-11-24T08:32:41+00:00",
+        "at": "2026-11-24T08:41:40+00:00",
         "tail": [
-          "    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.62s",
+          "Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s",
           "     Running tests/wdbxd.rs (target/debug/build/wdbx-server/6816e4e4cdbefb61/out/wdbxd-6816e4e4cdbefb61)",
           "",
           "running 2 tests",
           "test tcp_listen_without_authorized_keys_refuses_to_start ... ok",
           "test serves_an_owner_only_socket_and_stops_cleanly_on_sigterm ... ok",
           "",
-          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.41s"
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.36s"
         ]
       }
     },
@@ -312,7 +312,7 @@
       "evidence": {
         "command": "grep -q 'between about 03:15 and 03:21 EST' docs/BENCHMARKS.md && test \"$(git log -1 --format=%ad --date=format:%H%M 7a94e06)\" -ge 0321",
         "exit_code": 0,
-        "at": "2026-11-24T08:32:43+00:00",
+        "at": "2026-11-24T08:41:40+00:00",
         "tail": []
       }
     },
@@ -326,15 +326,81 @@
       "evidence": {
         "command": "cargo test -p wdbx-cli --locked --test cli verify_range_needs_both_ends",
         "exit_code": 0,
-        "at": "2026-11-24T08:36:39+00:00",
+        "at": "2026-11-24T08:41:40+00:00",
         "tail": [
-          "Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s",
+          "Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s",
           "     Running tests/cli.rs (target/debug/build/wdbx-cli/f9307b52efc6c7fb/out/cli-f9307b52efc6c7fb)",
           "",
           "running 1 test",
           "test verify_range_needs_both_ends ... ok",
           "",
           "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 10 filtered out; finished in 0.18s"
+        ]
+      }
+    },
+    {
+      "id": "R17",
+      "text": "verify refuses a range that is empty, inverted or past the head",
+      "check": "cargo test -p wdbx-cli --locked --test cli verify_rejects_a_range_that_checks_nothing",
+      "source": "audit",
+      "status": "done",
+      "added": "2026-11-24T08:42:20+00:00",
+      "evidence": {
+        "command": "cargo test -p wdbx-cli --locked --test cli verify_rejects_a_range_that_checks_nothing",
+        "exit_code": 0,
+        "at": "2026-11-24T08:42:20+00:00",
+        "tail": [
+          "Finished `test` profile [unoptimized + debuginfo] target(s) in 0.31s",
+          "     Running tests/cli.rs (target/debug/build/wdbx-cli/f9307b52efc6c7fb/out/cli-f9307b52efc6c7fb)",
+          "",
+          "running 1 test",
+          "test verify_rejects_a_range_that_checks_nothing ... ok",
+          "",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 13 filtered out; finished in 0.35s"
+        ]
+      }
+    },
+    {
+      "id": "R18",
+      "text": "A directory with only an empty wal/ is not treated as a store (no key material written by a read)",
+      "check": "cargo test -p wdbx-cli --locked --test cli a_directory_with_only_an_empty_wal",
+      "source": "audit",
+      "status": "done",
+      "added": "2026-11-24T08:42:20+00:00",
+      "evidence": {
+        "command": "cargo test -p wdbx-cli --locked --test cli a_directory_with_only_an_empty_wal",
+        "exit_code": 0,
+        "at": "2026-11-24T08:42:21+00:00",
+        "tail": [
+          "Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s",
+          "     Running tests/cli.rs (target/debug/build/wdbx-cli/f9307b52efc6c7fb/out/cli-f9307b52efc6c7fb)",
+          "",
+          "running 1 test",
+          "test a_directory_with_only_an_empty_wal_is_not_a_store ... ok",
+          "",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 13 filtered out; finished in 0.16s"
+        ]
+      }
+    },
+    {
+      "id": "R19",
+      "text": "Every read command (stats, verify, dump, at, search) works on a replica directory",
+      "check": "cargo test -p wdbx-cli --locked --test cli every_read_command_works_on_a_replica",
+      "source": "audit",
+      "status": "done",
+      "added": "2026-11-24T08:42:20+00:00",
+      "evidence": {
+        "command": "cargo test -p wdbx-cli --locked --test cli every_read_command_works_on_a_replica",
+        "exit_code": 0,
+        "at": "2026-11-24T08:42:22+00:00",
+        "tail": [
+          "Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s",
+          "     Running tests/cli.rs (target/debug/build/wdbx-cli/f9307b52efc6c7fb/out/cli-f9307b52efc6c7fb)",
+          "",
+          "running 1 test",
+          "test every_read_command_works_on_a_replica_directory ... ok",
+          "",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 13 filtered out; finished in 0.17s"
         ]
       }
     }
@@ -385,5 +451,5 @@
   ],
   "improvements": [],
   "runs": [],
-  "updated": "2026-11-24T08:38:02+00:00"
+  "updated": "2026-11-24T08:43:14+00:00"
 }
