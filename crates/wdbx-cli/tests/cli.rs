@@ -154,3 +154,81 @@ fn put_batch_on_a_replica_directory_is_refused_and_points_at_the_leader() {
     let stats = stdout_json(&wdbx(&store, &["stats"], None));
     assert_eq!(stats["head_seq"], 0, "nothing was written: {stats}");
 }
+
+#[test]
+fn read_commands_on_a_missing_store_fail_and_create_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = dir.path().join("typo");
+    let commands: [&[&str]; 5] = [
+        &["stats"],
+        &["verify"],
+        &["dump"],
+        &["at", "1"],
+        &["search", "notes", "--vector", "[1, 0, 0]"],
+    ];
+
+    for args in commands {
+        let out = wdbx(&store, args, None);
+
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert_eq!(out.status.code(), Some(1), "{args:?}: {stderr}");
+        assert!(stderr.contains("no WDBX store"), "{args:?}: {stderr}");
+        assert!(!store.exists(), "{args:?} created {}", store.display());
+    }
+}
+
+#[test]
+fn search_rejects_a_vector_with_a_non_finite_number() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = dir.path().join("store");
+    stdout_json(&wdbx(&store, &["put-batch"], Some(NOTES)));
+
+    let out = wdbx(
+        &store,
+        &["search", "notes", "--vector", "[1e39, 0, 0]"],
+        None,
+    );
+
+    assert_eq!(out.status.code(), Some(1));
+    assert!(out.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("finite"), "{stderr}");
+}
+
+#[test]
+fn errors_are_printed_as_messages_not_debug_structs() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = dir.path().join("store");
+    stdout_json(&wdbx(&store, &["put-batch"], Some(NOTES)));
+
+    let out = wdbx(&store, &["search", "notes", "--vector", "[1, 0]"], None);
+
+    assert_eq!(out.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("vector dimension mismatch: expected 3, got 2"),
+        "{stderr}"
+    );
+    assert!(!stderr.contains("DimensionMismatch {"), "{stderr}");
+}
+
+#[test]
+fn every_subcommand_has_a_description_in_help() {
+    for args in [&["--help"][..], &["token", "--help"][..]] {
+        let out = Command::new(env!("CARGO_BIN_EXE_wdbx"))
+            .args(args)
+            .output()
+            .expect("run wdbx");
+        let help = String::from_utf8_lossy(&out.stdout);
+        let commands = help
+            .split_once("Commands:\n")
+            .map(|(_, rest)| rest.split("\n\n").next().unwrap_or(""))
+            .expect("help lists commands");
+
+        let blank: Vec<&str> = commands
+            .lines()
+            .filter(|l| l.split_whitespace().count() == 1)
+            .collect();
+        assert!(blank.is_empty(), "{args:?}: no description for {blank:?}");
+    }
+}

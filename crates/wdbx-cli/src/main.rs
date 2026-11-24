@@ -52,29 +52,37 @@ enum TokenCmd {
 
 #[derive(Debug, Subcommand)]
 enum Cmd {
+    /// Re-check the WAL hash chain and every block's digest, signature and key; exit 2 on issues.
     Verify {
+        /// First WAL seq to check (needs `--to`; default: the whole log).
         #[arg(long)]
         from: Option<u64>,
+        /// Last WAL seq to check (needs `--from`).
         #[arg(long)]
         to: Option<u64>,
     },
+    /// Print head seq, hashes, shard and block counts as JSON.
     Stats,
+    /// List WAL records (seq, time, kind, hash prefix) in a seq range.
     Dump {
         #[arg(long, default_value_t = 1)]
         from: u64,
         #[arg(long, default_value_t = 100)]
         to: u64,
     },
+    /// Return the store (or one collection) to its state at `seq` by appending a signed record.
     Rewind {
+        /// WAL seq whose state to return to.
         seq: u64,
+        /// Rewind only this collection.
         #[arg(long)]
         collection: Option<String>,
+        /// Why, recorded in the rewind record.
         #[arg(long)]
         reason: String,
     },
-    At {
-        seq: u64,
-    },
+    /// Summarise the store as it was at WAL seq `seq`, without changing anything.
+    At { seq: u64 },
     /// Atomically write a batch of simple drafts read as a JSON array from stdin. Each item:
     /// `{"collection", "text", "vector"?, "embedder_id"?, "created_at_utc_ms"?, "encrypted"?}`.
     PutBatch,
@@ -104,23 +112,34 @@ enum Cmd {
     },
     /// Print this store's replication public key (creating it on first use) for replicas to pin.
     ReplicationKey,
+    /// Run the CSAPS 8.8 semantic-poisoning benchmark in a temp store; exit 3 if an invalid block is accepted.
     PoisonBench,
+    /// Run the pattern-table checks in a temp store; exit 4 if one fails.
     PatternBench,
+    /// Measure insert and search throughput in temp stores (10k and 100k x 384 vectors).
     Bench {
+        /// Sweep shard counts 1, 2, 4, 8, 10 and fit the Universal Scalability Law.
         #[arg(long)]
         usl: bool,
+        /// Write the results as a Markdown report to this path.
         #[arg(long)]
         out_doc: Option<PathBuf>,
     },
 }
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let cli = Cli::parse();
+fn main() {
+    if let Err(e) = run(Cli::parse()) {
+        eprintln!("error: {e}");
+        std::process::exit(1);
+    }
+}
+
+fn run(cli: Cli) -> Result<(), Box<dyn std::error::Error>> {
     let dir = cli.data_dir.unwrap_or_else(default_wdbx_home);
 
     match cli.cmd {
         Cmd::Verify { from, to } => {
-            let db = open_store(&dir)?;
+            let db = open_existing_store(&dir)?;
             let range = match (from, to) {
                 (Some(a), Some(b)) => Some((a, b)),
                 _ => None,
@@ -157,13 +176,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         } => {
             let query: Vec<f32> = serde_json::from_str(&vector)
                 .map_err(|e| format!("--vector must be a JSON array of numbers: {e}"))?;
-            let db = open_store(&dir)?;
+            if let Some(bad) = query.iter().position(|x| !x.is_finite()) {
+                return Err(format!(
+                    "--vector must contain finite numbers; element {bad} is not finite as an f32"
+                )
+                .into());
+            }
+            let db = open_existing_store(&dir)?;
             let hits = db.search_vectors(&collection, &embedder, &query, Metric::Cosine, k)?;
             let out: Vec<serde_json::Value> = hits.iter().map(|h| hit_json(&db, h)).collect();
             println!("{}", serde_json::json!({ "hits": out }));
         }
         Cmd::Gc { min_age_secs } => {
-            let db = open_store(&dir)?;
+            let db = open_existing_store(&dir)?;
             let removed = db.gc_blobs(std::time::Duration::from_secs(min_age_secs))?;
             println!("{}", serde_json::json!({ "removed": removed }));
         }
@@ -182,12 +207,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             );
         }
         Cmd::Stats => {
-            let db = open_store(&dir)?;
+            let db = open_existing_store(&dir)?;
             let st = db.stats();
             println!("{}", serde_json::to_string_pretty(&st)?);
         }
         Cmd::Dump { from, to } => {
-            let db = open_store(&dir)?;
+            let db = open_existing_store(&dir)?;
             let recs = db.records_slice(from, to)?;
             for r in recs {
                 println!(
@@ -204,7 +229,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             collection,
             reason,
         } => {
-            let db = open_store(&dir)?;
+            let db = open_existing_store(&dir)?;
             let new_seq = if let Some(col) = collection {
                 db.rewind_collection(col, seq, reason)?
             } else {
@@ -213,7 +238,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("rewound via appended WAL seq={new_seq}");
         }
         Cmd::At { seq } => {
-            let db = open_store(&dir)?;
+            let db = open_existing_store(&dir)?;
             let snap = db.at(seq)?;
             println!(
                 "snapshot at seq={} blocks={} vectors={} root={}",
@@ -604,6 +629,16 @@ fn open_store(dir: &std::path::Path) -> wdbx::Result<Db> {
         Some(pin) => Db::open_replica(dir, DbOptions::default(), pin.leader_pubkey),
         None => Db::open(dir, DbOptions::default()),
     }
+}
+
+/// Opens the store at `dir` for a command that reads or changes existing data. Unlike
+/// [`open_store`] it never creates a store, so a mistyped `--data-dir` is an error rather than an
+/// empty result.
+fn open_existing_store(dir: &std::path::Path) -> Result<Db, Box<dyn std::error::Error>> {
+    if !dir.join("wal").is_dir() {
+        return Err(format!("no WDBX store at {} (no wal/ directory)", dir.display()).into());
+    }
+    Ok(open_store(dir)?)
 }
 
 /// One search hit as JSON. The text of a sealed block is never printed.
