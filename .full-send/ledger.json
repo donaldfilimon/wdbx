@@ -449,7 +449,124 @@
       "at": "2026-11-24T08:24:47+00:00"
     }
   ],
-  "improvements": [],
+  "improvements": [
+    {
+      "id": "I1",
+      "text": "A failed checkpoint after a committed write no longer reports the write as failed (retry would duplicate it); the failure is exposed via Db::last_checkpoint_error",
+      "check": "cargo test -p wdbx --locked --test durability failed_checkpoint_does_not_fail",
+      "status": "done",
+      "at": "2026-11-24T09:31:09+00:00",
+      "baseline": {
+        "command": "cargo test -p wdbx --locked --test durability failed_checkpoint_does_not_fail",
+        "exit_code": 101,
+        "at": "2026-11-24T09:31:08+00:00",
+        "tail": [
+          "help: there is a method `checkpoint_now` with a similar name",
+          "    |",
+          "596 -     assert!(db.last_checkpoint_error().is_some(), \"failure is reported\");",
+          "596 +     assert!(db.checkpoint_now().is_some(), \"failure is reported\");",
+          "    |",
+          "",
+          "For more information about this error, try `rustc --explain E0599`.",
+          "error: could not compile `wdbx` (test \"durability\") due to 1 previous error"
+        ]
+      },
+      "evidence": {
+        "command": "cargo test -p wdbx --locked --test durability failed_checkpoint_does_not_fail",
+        "exit_code": 0,
+        "at": "2026-11-24T09:35:29+00:00",
+        "tail": [
+          "Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s",
+          "     Running tests/durability.rs (target/debug/build/wdbx/e1bed7933d10ef07/out/durability-e1bed7933d10ef07)",
+          "",
+          "running 1 test",
+          "test failed_checkpoint_does_not_fail_a_committed_write ... ok",
+          "",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 24 filtered out; finished in 0.03s"
+        ]
+      }
+    },
+    {
+      "id": "I2",
+      "text": "Blob GC collects crash-leftover *.tmp files older than min_age",
+      "check": "cargo test -p wdbx --locked --test durability blob_gc_collects_old_temp_files",
+      "status": "done",
+      "at": "2026-11-24T09:31:09+00:00",
+      "baseline": {
+        "command": "cargo test -p wdbx --locked --test durability blob_gc_collects_old_temp_files",
+        "exit_code": 101,
+        "at": "2026-11-24T09:31:09+00:00",
+        "tail": [
+          "help: there is a method `checkpoint_now` with a similar name",
+          "    |",
+          "596 -     assert!(db.last_checkpoint_error().is_some(), \"failure is reported\");",
+          "596 +     assert!(db.checkpoint_now().is_some(), \"failure is reported\");",
+          "    |",
+          "",
+          "For more information about this error, try `rustc --explain E0599`.",
+          "error: could not compile `wdbx` (test \"durability\") due to 1 previous error"
+        ]
+      },
+      "evidence": {
+        "command": "cargo test -p wdbx --locked --test durability blob_gc_collects_old_temp_files",
+        "exit_code": 0,
+        "at": "2026-11-24T09:35:29+00:00",
+        "tail": [
+          "Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s",
+          "     Running tests/durability.rs (target/debug/build/wdbx/e1bed7933d10ef07/out/durability-e1bed7933d10ef07)",
+          "",
+          "running 1 test",
+          "test blob_gc_collects_old_temp_files_left_by_a_crash ... ok",
+          "",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 24 filtered out; finished in 0.03s"
+        ]
+      }
+    },
+    {
+      "id": "I3",
+      "text": "wdbx dump lists the whole log by default (was the first 100 records) and rejects an inverted or past-head range",
+      "check": "cargo test -p wdbx-cli --locked --test cli dump_lists_the_whole_log",
+      "status": "proposed",
+      "at": "2026-11-24T09:31:10+00:00",
+      "baseline": {
+        "command": "cargo test -p wdbx-cli --locked --test cli dump_lists_the_whole_log",
+        "exit_code": 101,
+        "at": "2026-11-24T09:31:09+00:00",
+        "tail": [
+          "",
+          "",
+          "failures:",
+          "    dump_lists_the_whole_log_by_default_and_rejects_an_inverted_range",
+          "",
+          "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 15 filtered out; finished in 0.25s",
+          "",
+          "error: test failed, to rerun pass `-p wdbx-cli --test cli`"
+        ]
+      }
+    },
+    {
+      "id": "I4",
+      "text": "wdbx replication-key on a missing store fails instead of creating a store and minting a key",
+      "check": "cargo test -p wdbx-cli --locked --test cli replication_key_on_a_missing_store",
+      "status": "proposed",
+      "at": "2026-11-24T09:31:10+00:00",
+      "baseline": {
+        "command": "cargo test -p wdbx-cli --locked --test cli replication_key_on_a_missing_store",
+        "exit_code": 101,
+        "at": "2026-11-24T09:31:10+00:00",
+        "tail": [
+          "",
+          "",
+          "failures:",
+          "    replication_key_on_a_missing_store_fails_and_creates_nothing",
+          "",
+          "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 15 filtered out; finished in 0.16s",
+          "",
+          "error: test failed, to rerun pass `-p wdbx-cli --test cli`"
+        ]
+      }
+    }
+  ],
   "runs": [
     {
       "at": "2026-11-24T08:46:00+00:00",
@@ -472,5 +589,5 @@
       ]
     }
   ],
-  "updated": "2026-11-24T08:46:00+00:00"
+  "updated": "2026-11-24T09:35:30+00:00"
 }

@@ -149,16 +149,20 @@ impl BlobStore {
             for entry in fs::read_dir(&prefix_path)? {
                 let entry = entry?;
                 let p = entry.path();
-                let Some(digest) = p
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .and_then(|n| hex::decode(n).ok())
-                    .and_then(|b| <[u8; 32]>::try_from(b.as_slice()).ok())
-                else {
-                    continue;
-                };
-                if live_digests.contains(&digest) {
-                    continue;
+                let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
+                // A `<digest>.tmp` is a write that never reached its rename (a crash); it is never
+                // live, and `min_age` below protects one that is still being written.
+                let is_tmp = name.ends_with(".tmp");
+                if !is_tmp {
+                    let Some(digest) = hex::decode(name)
+                        .ok()
+                        .and_then(|b| <[u8; 32]>::try_from(b.as_slice()).ok())
+                    else {
+                        continue;
+                    };
+                    if live_digests.contains(&digest) {
+                        continue;
+                    }
                 }
                 let age = entry
                     .metadata()?

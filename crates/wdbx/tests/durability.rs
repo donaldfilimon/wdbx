@@ -566,3 +566,73 @@ fn torn_blob_at_its_address_is_rewritten_on_put() {
     blobs.put("text/plain", b"intact payload").unwrap();
     assert_eq!(blobs.get_verified(&r.sha256).unwrap(), b"intact payload");
 }
+
+/// A checkpoint is an optimisation: the WAL record is already durable and the snapshot is
+/// published when it runs, so a failed checkpoint must not turn a committed write into an error
+/// (a caller retrying it would write the block twice).
+#[test]
+fn failed_checkpoint_does_not_fail_a_committed_write() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(
+        dir.path(),
+        DbOptions {
+            checkpoint_interval: 1,
+            ..opts()
+        },
+    )
+    .unwrap();
+    let ckpt = dir.path().join("checkpoints");
+    if ckpt.exists() {
+        fs::remove_dir_all(&ckpt).unwrap();
+    }
+    fs::write(&ckpt, b"not a directory").unwrap();
+
+    let blk = db
+        .put_block(BlockDraft::simple("c", "kept", 1))
+        .expect("the write committed; the checkpoint failure is not the caller's error");
+
+    assert_eq!(db.get(&blk.block_id).unwrap().text, "kept");
+    assert_eq!(db.stats().head_seq, blk.seq);
+    assert!(db.last_checkpoint_error().is_some(), "failure is reported");
+    drop(db);
+    fs::remove_file(&ckpt).unwrap(); // the operator clears the cause
+    let reopened = Db::open(dir.path(), opts()).unwrap();
+    assert_eq!(
+        reopened.stats().total_blocks,
+        1,
+        "exactly one block after reopen"
+    );
+}
+
+#[test]
+fn blob_gc_collects_old_temp_files_left_by_a_crash() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = Db::open(dir.path(), opts()).unwrap();
+    let kept = db.put_blob("text/plain", b"kept").unwrap();
+    let prefix = dir.path().join("blobs").join("ab");
+    fs::create_dir_all(&prefix).unwrap();
+    let stale = prefix.join(format!("{}.tmp", "ab".repeat(32)));
+    let fresh = prefix.join(format!("{}.tmp", "ac".repeat(32)));
+    for p in [&stale, &fresh] {
+        fs::write(p, b"torn partial write").unwrap();
+    }
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(7200);
+    fs::File::options()
+        .write(true)
+        .open(&stale)
+        .unwrap()
+        .set_modified(old)
+        .unwrap();
+
+    db.gc_blobs(std::time::Duration::from_secs(3600)).unwrap();
+
+    assert!(!stale.exists(), "an old crash leftover is collected");
+    assert!(
+        fresh.exists(),
+        "a young temp file may be a write in progress"
+    );
+    assert!(
+        db.blobs().get_verified(&kept.sha256).is_ok(),
+        "a young unreferenced blob stays"
+    );
+}

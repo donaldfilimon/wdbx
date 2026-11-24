@@ -124,6 +124,7 @@ pub struct Db {
     recovery: RecoveryReport,
     approx: ApproxCache,
     replica: Option<[u8; 32]>,
+    checkpoint_error: Mutex<Option<String>>,
 }
 
 impl Db {
@@ -232,6 +233,7 @@ impl Db {
             recovery,
             approx: ApproxCache::default(),
             replica: None,
+            checkpoint_error: Mutex::new(None),
         })
     }
 
@@ -415,7 +417,7 @@ impl Db {
         st.records_since_ckpt += (st.records.len() - first_new) as u64;
         let head = st.wal.head_seq;
         self.current.store(Arc::new(next));
-        self.maybe_checkpoint_locked(&mut st)?;
+        self.maybe_checkpoint_locked(&mut st);
         Ok(head)
     }
 
@@ -439,6 +441,13 @@ impl Db {
 
     pub fn blobs(&self) -> &BlobStore {
         &self.blobs
+    }
+
+    /// The most recent checkpoint failure, if the latest checkpoint attempt failed. Checkpoints
+    /// only shorten replay on open; the WAL stays the source of truth, so a failed one never fails
+    /// the write that triggered it, and the next write past the interval tries again.
+    pub fn last_checkpoint_error(&self) -> Option<String> {
+        self.checkpoint_error.lock().unwrap().clone()
     }
 
     pub fn put_blob(&self, media_type: &str, data: &[u8]) -> Result<BlobRef> {
@@ -573,7 +582,7 @@ impl Db {
         st.records.extend(recs);
         st.records_since_ckpt += blocks.len() as u64;
         self.current.store(Arc::new(next));
-        self.maybe_checkpoint_locked(&mut st)?;
+        self.maybe_checkpoint_locked(&mut st);
         Ok(blocks)
     }
 
@@ -703,7 +712,7 @@ impl Db {
         st.records.push(rec);
         st.records_since_ckpt += 1;
         self.current.store(Arc::new(next));
-        self.maybe_checkpoint_locked(st)?;
+        self.maybe_checkpoint_locked(st);
         Ok(blk)
     }
 
@@ -802,7 +811,7 @@ impl Db {
         st.records_since_ckpt += n;
         self.current.store(Arc::new(next));
         st.deks.clear_erasing(&block_id)?;
-        self.maybe_checkpoint_locked(&mut st)?;
+        self.maybe_checkpoint_locked(&mut st);
         Ok(tomb)
     }
 
@@ -826,7 +835,7 @@ impl Db {
         st.records.push(rec);
         st.records_since_ckpt += 1;
         self.current.store(Arc::new(next));
-        self.maybe_checkpoint_locked(&mut st)?;
+        self.maybe_checkpoint_locked(&mut st);
         Ok(seq)
     }
 
@@ -852,7 +861,7 @@ impl Db {
         st.records.push(rec);
         st.records_since_ckpt += 1;
         self.current.store(Arc::new(next));
-        self.maybe_checkpoint_locked(&mut st)?;
+        self.maybe_checkpoint_locked(&mut st);
         Ok(seq)
     }
 
@@ -912,7 +921,7 @@ impl Db {
         st.records.push(rec);
         st.records_since_ckpt += 1;
         self.current.store(Arc::new(next));
-        self.maybe_checkpoint_locked(&mut st)?;
+        self.maybe_checkpoint_locked(&mut st);
         Ok(meta)
     }
 
@@ -981,7 +990,7 @@ impl Db {
         st.records.push(rec);
         st.records_since_ckpt += 1;
         self.current.store(Arc::new(next));
-        self.maybe_checkpoint_locked(&mut st)?;
+        self.maybe_checkpoint_locked(&mut st);
         Ok(entry)
     }
 
@@ -1771,15 +1780,24 @@ impl Db {
             .collect())
     }
 
-    fn maybe_checkpoint_locked(&self, st: &mut WriterState) -> Result<()> {
+    /// Called after a record is durable and its snapshot published. A failure here is recorded in
+    /// [`Db::last_checkpoint_error`] instead of returned: the write already happened, and the
+    /// counter stays put so the next write retries the checkpoint.
+    fn maybe_checkpoint_locked(&self, st: &mut WriterState) {
         if self.options.checkpoint_interval > 0
             && st.records_since_ckpt >= self.options.checkpoint_interval
         {
             let snap = self.snapshot();
-            save_checkpoint(&self.dir.join("checkpoints"), &snap)?;
-            st.records_since_ckpt = 0;
+            let outcome = save_checkpoint(&self.dir.join("checkpoints"), &snap);
+            let mut last = self.checkpoint_error.lock().unwrap();
+            match outcome {
+                Ok(_) => {
+                    st.records_since_ckpt = 0;
+                    *last = None;
+                }
+                Err(e) => *last = Some(e.to_string()),
+            }
         }
-        Ok(())
     }
 }
 
