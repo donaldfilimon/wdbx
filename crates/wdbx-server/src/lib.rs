@@ -160,6 +160,7 @@ impl MemoryService for WdbxGrpcService {
                 "replicas do not serve replication",
             ));
         }
+        let auth = request.extensions().get::<ops::AuthenticatedKey>().cloned();
         let req = request.into_inner();
         let from = req.from_seq.max(1);
         match self.db.wal_hash_at(from - 1) {
@@ -185,6 +186,13 @@ impl MemoryService for WdbxGrpcService {
             let mut next = from;
             loop {
                 if tx.is_closed() || *closing.borrow() {
+                    return;
+                }
+                // The token is checked when the call starts; a revoked key must not keep reading.
+                if auth.as_ref().is_some_and(|a| !a.still_authorized()) {
+                    let _ = tx
+                        .send(Err(Status::unauthenticated("client key was revoked")))
+                        .await;
                     return;
                 }
                 // The WAL head (not the snapshot) so trailing key events are streamed too.

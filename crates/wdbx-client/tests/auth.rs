@@ -230,3 +230,56 @@ async fn uds_can_also_require_tokens_and_reports_health() {
     let _ = tx.send(());
     srv.await.unwrap().unwrap();
 }
+
+/// Revoking a key must end that client's already-open `StreamWal`, not only refuse new calls.
+#[tokio::test]
+async fn revoking_a_key_ends_its_open_wal_stream() {
+    let dir = tempfile::tempdir().unwrap();
+    let keys_path = dir.path().join("authorized_keys.cbor");
+    let good = ClientKey::generate();
+    let key_id = good.key_id().to_owned();
+    authorize(&keys_path, &good);
+    let good_for_client = key_copy(dir.path(), &good, "good.key");
+    let db = Arc::new(Db::open(dir.path().join("db"), DbOptions::default()).unwrap());
+    db.put_block(BlockDraft::simple("c", "seed", 1)).unwrap();
+    let sock = dir.path().join("w.sock");
+    let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+    let srv = tokio::spawn(wdbx_server::serve_uds_with(
+        db.clone(),
+        sock.clone(),
+        UdsOptions {
+            allowed_uids: None,
+            verifier: Some(Arc::new(TokenVerifier::open(&keys_path).unwrap())),
+            metrics: None,
+        },
+        async move {
+            let _ = rx.await;
+        },
+    ));
+    wait_for_socket(&sock).await;
+    let authed = WdbxClient::connect_uds_with_key(&sock, good_for_client)
+        .await
+        .unwrap();
+    let mut stream = authed.stream_wal(1, [0u8; 32]).await.unwrap();
+    let first = stream.message().await.unwrap().expect("the seed frames");
+    assert!(!first.frames.is_empty());
+
+    let mut ak = AuthorizedKeys::load(&keys_path).unwrap();
+    assert!(ak.revoke(&key_id));
+    ak.save(&keys_path).unwrap();
+
+    let ended = tokio::time::timeout(Duration::from_secs(3), stream.message())
+        .await
+        .expect("the stream must end once its key is revoked");
+    let status = ended.expect_err("a revoked key's stream ends with an error status");
+    assert!(
+        matches!(
+            status.code(),
+            tonic::Code::Unauthenticated | tonic::Code::PermissionDenied
+        ),
+        "{status:?}"
+    );
+
+    let _ = tx.send(());
+    srv.await.unwrap().unwrap();
+}

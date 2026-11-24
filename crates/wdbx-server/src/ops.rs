@@ -172,6 +172,20 @@ where
     }
 }
 
+/// The key that authenticated a request, attached by [`token_interceptor`] so a long-lived
+/// response (`StreamWal`) can notice the key being revoked after the call started.
+#[derive(Clone)]
+pub struct AuthenticatedKey {
+    verifier: Arc<TokenVerifier>,
+    key_id: String,
+}
+
+impl AuthenticatedKey {
+    pub fn still_authorized(&self) -> bool {
+        self.verifier.is_authorized(&self.key_id)
+    }
+}
+
 /// Builds the tonic interceptor that requires a valid per-request token.
 pub fn token_interceptor(
     verifier: Arc<TokenVerifier>,
@@ -183,7 +197,14 @@ pub fn token_interceptor(
             .get(AUTH_METADATA_KEY)
             .and_then(|v| v.to_str().ok());
         match verifier.verify(token, wdbx::current_unix_ms()) {
-            Ok(_) => Ok(req),
+            Ok(key_id) => {
+                let mut req = req;
+                req.extensions_mut().insert(AuthenticatedKey {
+                    verifier: verifier.clone(),
+                    key_id,
+                });
+                Ok(req)
+            }
             Err(e) => {
                 metrics.auth_failure();
                 Err(Status::unauthenticated(e.to_string()))

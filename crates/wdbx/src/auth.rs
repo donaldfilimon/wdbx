@@ -250,6 +250,12 @@ impl TokenVerifier {
         st.keys.clone()
     }
 
+    /// Whether `key_id` is in the allowlist right now (the file is re-read when it changes).
+    /// Long-lived streams use this to stop serving a key that was revoked after they opened.
+    pub fn is_authorized(&self, key_id: &str) -> bool {
+        self.current_keys().keys.contains_key(key_id)
+    }
+
     /// Returns the authenticated key id.
     pub fn verify(
         &self,
