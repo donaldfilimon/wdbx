@@ -120,7 +120,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     match cli.cmd {
         Cmd::Verify { from, to } => {
-            let db = Db::open(&dir, DbOptions::default())?;
+            let db = open_store(&dir)?;
             let range = match (from, to) {
                 (Some(a), Some(b)) => Some((a, b)),
                 _ => None,
@@ -135,7 +135,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let items: Vec<SimpleDraft> = serde_json::from_reader(std::io::stdin().lock())?;
             let now = current_unix_ms();
             let drafts = items.into_iter().map(|d| d.into_draft(now)).collect();
-            let db = Db::open(&dir, DbOptions::default())?;
+            let db = open_store(&dir)?;
             let blocks = db.put_blocks_batch(drafts)?;
             let out: Vec<serde_json::Value> = blocks
                 .iter()
@@ -157,13 +157,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         } => {
             let query: Vec<f32> = serde_json::from_str(&vector)
                 .map_err(|e| format!("--vector must be a JSON array of numbers: {e}"))?;
-            let db = Db::open(&dir, DbOptions::default())?;
+            let db = open_store(&dir)?;
             let hits = db.search_vectors(&collection, &embedder, &query, Metric::Cosine, k)?;
             let out: Vec<serde_json::Value> = hits.iter().map(|h| hit_json(&db, h)).collect();
             println!("{}", serde_json::json!({ "hits": out }));
         }
         Cmd::Gc { min_age_secs } => {
-            let db = Db::open(&dir, DbOptions::default())?;
+            let db = open_store(&dir)?;
             let removed = db.gc_blobs(std::time::Duration::from_secs(min_age_secs))?;
             println!("{}", serde_json::json!({ "removed": removed }));
         }
@@ -182,12 +182,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             );
         }
         Cmd::Stats => {
-            let db = Db::open(&dir, DbOptions::default())?;
+            let db = open_store(&dir)?;
             let st = db.stats();
             println!("{}", serde_json::to_string_pretty(&st)?);
         }
         Cmd::Dump { from, to } => {
-            let db = Db::open(&dir, DbOptions::default())?;
+            let db = open_store(&dir)?;
             let recs = db.records_slice(from, to)?;
             for r in recs {
                 println!(
@@ -204,7 +204,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             collection,
             reason,
         } => {
-            let db = Db::open(&dir, DbOptions::default())?;
+            let db = open_store(&dir)?;
             let new_seq = if let Some(col) = collection {
                 db.rewind_collection(col, seq, reason)?
             } else {
@@ -213,7 +213,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("rewound via appended WAL seq={new_seq}");
         }
         Cmd::At { seq } => {
-            let db = Db::open(&dir, DbOptions::default())?;
+            let db = open_store(&dir)?;
             let snap = db.at(seq)?;
             println!(
                 "snapshot at seq={} blocks={} vectors={} root={}",
@@ -594,6 +594,15 @@ impl SimpleDraft {
             d.retention = wdbx::RetentionClass::Encrypted;
         }
         d
+    }
+}
+
+/// Opens the store at `dir`. A replica's directory opens read-only, so the inspection commands
+/// work on it and the commands that write report that writes go to the leader.
+fn open_store(dir: &std::path::Path) -> wdbx::Result<Db> {
+    match wdbx::replica::ReplicaConfig::load(dir)? {
+        Some(pin) => Db::open_replica(dir, DbOptions::default(), pin.leader_pubkey),
+        None => Db::open(dir, DbOptions::default()),
     }
 }
 

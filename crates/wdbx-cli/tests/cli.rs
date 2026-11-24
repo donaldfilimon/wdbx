@@ -123,3 +123,34 @@ fn token_keygen_writes_an_owner_only_key_to_a_bare_file_name() {
         .mode();
     assert_eq!(mode & 0o777, 0o600);
 }
+
+/// A replica's store directory, as `wdbxd --replica-of` leaves it before any record arrives.
+fn empty_replica_store(dir: &Path) -> std::path::PathBuf {
+    let store = dir.join("replica");
+    drop(wdbx::Db::open_replica(&store, wdbx::DbOptions::default(), [7u8; 32]).unwrap());
+    store
+}
+
+#[test]
+fn stats_reads_a_replica_directory() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = empty_replica_store(dir.path());
+
+    let stats = stdout_json(&wdbx(&store, &["stats"], None));
+
+    assert_eq!(stats["total_blocks"], 0, "{stats}");
+}
+
+#[test]
+fn put_batch_on_a_replica_directory_is_refused_and_points_at_the_leader() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = empty_replica_store(dir.path());
+
+    let out = wdbx(&store, &["put-batch"], Some(NOTES));
+
+    assert_eq!(out.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("writes must go to the leader"), "{stderr}");
+    let stats = stdout_json(&wdbx(&store, &["stats"], None));
+    assert_eq!(stats["head_seq"], 0, "nothing was written: {stats}");
+}

@@ -150,10 +150,17 @@ pub struct ReplicaConfig {
 }
 
 impl ReplicaConfig {
-    pub fn load_or_pin(dir: &Path, leader_pubkey: [u8; 32]) -> Result<Self> {
+    /// The pin stored in `dir`, or `None` when `dir` is not a replica's store.
+    pub fn load(dir: &Path) -> Result<Option<Self>> {
         let path = dir.join("replica.cbor");
-        if path.exists() {
-            let cfg: ReplicaConfig = from_canonical_bytes(&std::fs::read(&path)?)?;
+        if !path.exists() {
+            return Ok(None);
+        }
+        Ok(Some(from_canonical_bytes(&std::fs::read(&path)?)?))
+    }
+
+    pub fn load_or_pin(dir: &Path, leader_pubkey: [u8; 32]) -> Result<Self> {
+        if let Some(cfg) = Self::load(dir)? {
             if cfg.leader_pubkey != leader_pubkey {
                 return Err(WdbxError::KeyError(format!(
                     "replica is pinned to leader key {}, not {}",
@@ -167,7 +174,7 @@ impl ReplicaConfig {
             v: 1,
             leader_pubkey,
         };
-        write_atomic_private(&path, &to_canonical_bytes(&cfg)?)?;
+        write_atomic_private(&dir.join("replica.cbor"), &to_canonical_bytes(&cfg)?)?;
         Ok(cfg)
     }
 }
