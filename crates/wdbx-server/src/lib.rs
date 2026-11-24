@@ -550,14 +550,12 @@ fn memory_service(
 /// Wraps a server's shutdown future so that, once it fires, open `StreamWal` responses end:
 /// tonic's graceful shutdown waits for every in-flight response, and a replica's stream never
 /// finishes on its own.
-fn closing_streams(
+async fn closing_streams(
     closing: tokio::sync::watch::Sender<bool>,
     shutdown: impl std::future::Future<Output = ()> + Send + 'static,
-) -> impl std::future::Future<Output = ()> + Send + 'static {
-    async move {
-        shutdown.await;
-        closing.send_replace(true);
-    }
+) {
+    shutdown.await;
+    closing.send_replace(true);
 }
 
 /// Serves on a Unix socket, admitting only connections from the socket owner's uid.
