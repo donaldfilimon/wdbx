@@ -92,7 +92,6 @@ fn ensure_parent_dir(path: &Path) -> Result<&Path> {
 pub fn write_atomic_private(path: &Path, bytes: &[u8]) -> Result<()> {
     let parent = ensure_parent_dir(path)?;
     let tmp = tmp_sibling(path);
-    let _ = fs::remove_file(&tmp);
     let mut opts = OpenOptions::new();
     opts.write(true).create_new(true);
     #[cfg(unix)]
@@ -115,7 +114,6 @@ pub fn write_durable_if_absent(path: &Path, bytes: &[u8]) -> Result<()> {
     }
     let parent = ensure_parent_dir(path)?;
     let tmp = tmp_sibling(path);
-    let _ = fs::remove_file(&tmp);
     let mut f = OpenOptions::new().write(true).create_new(true).open(&tmp)?;
     f.write_all(bytes)?;
     full_sync(&f)?;
@@ -177,7 +175,6 @@ impl DurableWrites {
         for file in &self.files {
             let parent = ensure_parent_dir(&file.path)?;
             let tmp = tmp_sibling(&file.path);
-            let _ = fs::remove_file(&tmp);
             let mut opts = OpenOptions::new();
             opts.write(true).create_new(true);
             #[cfg(unix)]
@@ -265,11 +262,45 @@ pub fn ensure_private(path: &Path) -> Result<()> {
     Ok(())
 }
 
+/// A temp name unique to this writer (process id plus a counter), so concurrent writers of the
+/// same target never share or delete each other's temp file. It still ends in `.tmp`, which is
+/// what blob GC collects after a crash.
 fn tmp_sibling(path: &Path) -> PathBuf {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let mut name = path
         .file_name()
         .map(|n| n.to_os_string())
         .unwrap_or_default();
-    name.push(".tmp");
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    name.push(format!(".{}-{n}.tmp", std::process::id()));
     path.with_file_name(name)
+}
+
+#[cfg(test)]
+mod tmp_race_tests {
+    use super::*;
+
+    /// Many writers of identical bytes to one path must all succeed (no shared temp name).
+    #[test]
+    fn concurrent_identical_durable_writes_do_not_collide() {
+        for round in 0..40 {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("ab").join(format!("{round:064x}"));
+            let barrier = std::sync::Barrier::new(8);
+            std::thread::scope(|s| {
+                let hs: Vec<_> = (0..8)
+                    .map(|_| {
+                        s.spawn(|| {
+                            barrier.wait();
+                            write_durable_if_absent(&path, b"identical bytes")
+                        })
+                    })
+                    .collect();
+                for h in hs {
+                    h.join().unwrap().expect("every concurrent writer succeeds");
+                }
+            });
+            assert_eq!(fs::read(&path).unwrap(), b"identical bytes");
+        }
+    }
 }
