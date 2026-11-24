@@ -41,3 +41,18 @@ fn a_later_revocation_can_still_move_the_revocation_earlier() {
 
     assert_eq!(reg.check_key_at(&key, 300), KeyCheckOutcome::RevokedAtTime);
 }
+
+#[cfg(unix)]
+#[test]
+fn a_group_or_world_readable_key_store_is_refused() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("keys.cbor");
+    KeyRegistry::load_or_create(&path, 0).unwrap();
+    // Created owner-only, and reloads fine.
+    KeyRegistry::load_or_create(&path, 0).unwrap();
+
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+    let err = KeyRegistry::load_or_create(&path, 0).expect_err("must refuse");
+    assert!(err.to_string().contains("owner-only"), "{err}");
+}

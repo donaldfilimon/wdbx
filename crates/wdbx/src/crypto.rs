@@ -128,6 +128,7 @@ impl KeyRegistry {
 
     pub fn load_or_create(path: &Path, _now_ms: i64) -> Result<Self> {
         if path.exists() {
+            crate::fsutil::ensure_private(path)?;
             let bytes = fs::read(path)?;
             let persisted: PersistedKeyStore = from_canonical_bytes(&bytes)?;
             let active = NodeSigner::from_secret(persisted.active_secret);
