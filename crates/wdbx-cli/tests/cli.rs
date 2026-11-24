@@ -344,3 +344,55 @@ fn replication_key_on_a_missing_store_fails_and_creates_nothing() {
     assert!(String::from_utf8_lossy(&out.stderr).contains("no WDBX store"));
     assert!(!store.exists(), "created {}", store.display());
 }
+
+#[test]
+fn concurrent_token_authorizations_all_land_in_the_allowlist() {
+    const N: usize = 16;
+    let dir = tempfile::tempdir().unwrap();
+    let store = dir.path().join("store");
+    let pubkeys: Vec<String> = (0..N)
+        .map(|i| {
+            let out = wdbx(
+                &store,
+                &[
+                    "token",
+                    "keygen",
+                    "--out",
+                    &format!("{}/k{i}.key", dir.path().display()),
+                ],
+                None,
+            );
+            stdout_json(&out)["public_key"].as_str().unwrap().to_owned()
+        })
+        .collect();
+
+    let children: Vec<_> = pubkeys
+        .iter()
+        .map(|pk| {
+            Command::new(env!("CARGO_BIN_EXE_wdbx"))
+                .arg("--data-dir")
+                .arg(&store)
+                .args(["token", "authorize", "--pubkey", pk])
+                .env_remove("WDBX_HOME")
+                .stdout(Stdio::null())
+                .stderr(Stdio::piped())
+                .spawn()
+                .expect("spawn wdbx")
+        })
+        .collect();
+    for child in children {
+        let out = child.wait_with_output().unwrap();
+        assert!(
+            out.status.success(),
+            "authorize failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+    }
+
+    let listed = stdout_json(&wdbx(&store, &["token", "list"], None));
+    assert_eq!(
+        listed.as_array().unwrap().len(),
+        N,
+        "lost authorizations: {listed}"
+    );
+}

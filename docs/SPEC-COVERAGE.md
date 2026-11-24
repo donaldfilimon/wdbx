@@ -53,6 +53,7 @@ What is implemented, where, and which test exercises it. The CSAPS/WDBX Rev 2.0 
 | Read commands refuse a directory with no store (never create one); errors print as messages | `wdbx-cli/src/main.rs::open_existing_store`, `run` | `wdbx-cli/tests/cli.rs` |
 | `wdbxd` binary: owner-only socket, SIGTERM exit 0, TCP refuses without authorized keys | `wdbx-server/src/main.rs`, `lib.rs` | `wdbx-server/tests/wdbxd.rs` |
 | Read commands on a stopped replica's directory; writes refused | `wdbx-cli/src/main.rs::open_store`, `replica.rs::ReplicaConfig::load` | `wdbx-cli/tests/cli.rs` replica tests |
+| Client allowlist edits are serialised (`token authorize`/`revoke` lock `<allowlist>.lock`) | `wdbx-cli/src/main.rs::lock_allowlist` | `wdbx-cli/tests/cli.rs::concurrent_token_authorizations_all_land_in_the_allowlist` |
 | Metrics, health, graceful checkpoint | `wdbx-server/src/ops.rs`, `main.rs` | `tests/auth.rs`; manual SIGTERM run (W4 commit message) |
 | Single-leader read replica | `wdbx/src/replica.rs`, `Db::apply_replicated`, `wdbx_client::run_replica` | `wdbx-client/tests/replica.rs` |
 

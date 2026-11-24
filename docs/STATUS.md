@@ -19,13 +19,13 @@ It is not a distributed database yet: there is no failover, consensus or TLS, an
 
 Five crates, about 16,100 lines of Rust including tests ● (`wc -l` over `crates/*/{src,tests,benches}`): `wdbx` (core), `wdbx-proto` (gRPC types), `wdbx-server` (`wdbxd`), `wdbx-client`, `wdbx-cli` (`wdbx`).
 
-## Current state (2026-11-24, `main` = branch `task/wdbx-finish`)
+## Current state (2026-11-24, checkout on `main`; `task/wdbx-finish` points at the same commit)
 
 Owner: `claude wdbx/e53d1fda`, on Donald's "Finish wdbx" brief. Work is on branch `task/wdbx-finish` in the single checkout, ahead of `main` (`ae8c170`) by the commits in the table below. Nothing is pushed; there is no remote. Plan: `docs/plans/2026-11-23-wdbx-completion.md` (W1–W6, all on `main` ◆ from the previous owner's LOG `done` line).
 
 It builds, the gate passes, and the README quickstart runs as written.
 
-- **Gate** `./check.sh` (fmt, clippy `-D warnings`, tests, release build): rc=0 before every commit; after the improve pass it ran 106 passed, 0 failed, 3 ignored ● (see `.full-send/LEDGER.md` for the run). Baseline at `ae8c170` before any change: rc=0, 84 passed ●.
+- **Gate** `./check.sh` (fmt, clippy `-D warnings`, tests, release build): rc=0 before every commit; after the improve passes it ran 107 passed, 0 failed, 3 ignored ● (see `.full-send/LEDGER.md` for the run). Baseline at `ae8c170` before any change: rc=0, 84 passed ●.
 - **Long tests** `cargo test --workspace --release --locked -- --ignored`: rc=0, 3 passed at `2ebcff5` and again at `7a94e06` (ledger R7) ● (power-loss sweep over every byte of the WAL tail, 83 s; HNSW recall on 10,000 × 384; encrypted batch of 200 blocks in 249 ms, with the machine at load average 48 or more. The earlier quiet-machine figure was 0.10–0.14 s ◆).
 - **Known weakness of the gate:** two tests assert wall-clock bounds (`durability::sequential_encrypted_put_scales` under 60 s, `integration::sequential_single_put_scales_without_quadratic_stall` under 10 s). They passed in seven gates and failed three times on a docs-only diff while the load average was 76 to 333 ● (179 s, 42.7 s and 12.4 s). Run alone, the integration one takes 3.3 to 3.7 s ●. They measure contention as well as the code; I left them unchanged.
 - **README quickstart**: `crates/wdbx-cli/tests/readme_quickstart.rs` runs the README block on every gate ●. Also run by hand against `target/release/wdbx`: exit 0 ●.
@@ -48,6 +48,7 @@ Commits on `task/wdbx-finish`, each gated before it was made:
 | final code commit of the run | `verify` refuses an empty or past-head range; a directory needs `wal/` and `keys.cbor` to count as a store; every read command tested on a replica directory | Audit round 3: `verify --from 2 --to 1` printed `"ok": true` after checking nothing ●. |
 | `2881c67` | Full-send run record (finish) | |
 | `690b060` | Improve I1: a failed checkpoint no longer fails a committed write (`Db::last_checkpoint_error`, additive); I2: blob GC collects crash-leftover `*.tmp` files | Fresh bug review: a retry after the false error would write the block twice. |
+| next commit | Improve I5: `token authorize`/`revoke` hold a lock on `<allowlist>.lock` while they rewrite the allowlist; `revoke` of an absent key no longer writes the file | 16 concurrent `authorize` calls failed with `File exists` or lost keys, 3 of 3 runs ●. |
 | `bf93ef9` | Improve I3: `dump` lists the whole log and rejects bad ranges; I4: `replication-key` refuses a missing store | `dump` stopped at 100 records silently; a mistyped `--data-dir` got a freshly minted key ●. |
 
 API and dependencies: no dependency or `Cargo.lock` change. One additive public function, `wdbx::replica::ReplicaConfig::load`. No existing type or signature changed, so `../abi` and `../abbey` build unchanged.

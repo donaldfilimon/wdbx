@@ -593,6 +593,42 @@
           "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 15 filtered out; finished in 0.14s"
         ]
       }
+    },
+    {
+      "id": "I5",
+      "text": "Concurrent wdbx token authorize/revoke calls no longer race on authorized_keys.cbor (lost updates on the security allowlist, spurious File exists errors)",
+      "check": "cargo test -p wdbx-cli --locked --test cli concurrent_token_authorizations",
+      "status": "done",
+      "at": "2026-11-24T11:41:50+00:00",
+      "baseline": {
+        "command": "cargo test -p wdbx-cli --locked --test cli concurrent_token_authorizations",
+        "exit_code": 101,
+        "at": "2026-11-24T11:41:49+00:00",
+        "tail": [
+          "",
+          "",
+          "failures:",
+          "    concurrent_token_authorizations_all_land_in_the_allowlist",
+          "",
+          "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 16 filtered out; finished in 0.77s",
+          "",
+          "error: test failed, to rerun pass `-p wdbx-cli --test cli`"
+        ]
+      },
+      "evidence": {
+        "command": "cargo test -p wdbx-cli --locked --test cli concurrent_token_authorizations",
+        "exit_code": 0,
+        "at": "2026-11-24T11:43:38+00:00",
+        "tail": [
+          "Finished `test` profile [unoptimized + debuginfo] target(s) in 0.24s",
+          "     Running tests/cli.rs (target/debug/build/wdbx-cli/f9307b52efc6c7fb/out/cli-f9307b52efc6c7fb)",
+          "",
+          "running 1 test",
+          "test concurrent_token_authorizations_all_land_in_the_allowlist ... ok",
+          "",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 16 filtered out; finished in 0.53s"
+        ]
+      }
     }
   ],
   "runs": [
@@ -628,5 +664,5 @@
       ]
     }
   ],
-  "updated": "2026-11-24T09:40:32+00:00"
+  "updated": "2026-11-24T11:43:39+00:00"
 }

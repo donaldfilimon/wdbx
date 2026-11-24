@@ -684,6 +684,24 @@ fn hit_json(db: &Db, hit: &IndexHit) -> serde_json::Value {
     })
 }
 
+/// Holds an exclusive lock on `<allowlist>.lock` while a command reads, changes and rewrites the
+/// allowlist, so concurrent `token authorize`/`revoke` calls neither lose each other's changes nor
+/// collide on the shared temp file. Blocks until any other holder finishes.
+fn lock_allowlist(path: &std::path::Path) -> Result<fs::File, Box<dyn std::error::Error>> {
+    if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
+        fs::create_dir_all(parent)?;
+    }
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(".lock");
+    let lock = fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(path.with_file_name(name))?;
+    lock.lock()?;
+    Ok(lock)
+}
+
 fn run_token(cmd: TokenCmd, dir: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
     use wdbx::auth::{AuthorizedKeys, ClientKey};
     let default_keys = || dir.join("authorized_keys.cbor");
@@ -718,6 +736,7 @@ fn run_token(cmd: TokenCmd, dir: &std::path::Path) -> Result<(), Box<dyn std::er
                 .as_slice()
                 .try_into()
                 .map_err(|_| "public key must be 32 bytes of hex")?;
+            let _guard = lock_allowlist(&path)?;
             let mut ak = AuthorizedKeys::load(&path)?;
             let key_id = ak.authorize(pk, label);
             ak.save(&path)?;
@@ -728,9 +747,12 @@ fn run_token(cmd: TokenCmd, dir: &std::path::Path) -> Result<(), Box<dyn std::er
         }
         TokenCmd::Revoke { key_id, keys } => {
             let path = keys.unwrap_or_else(default_keys);
+            let _guard = lock_allowlist(&path)?;
             let mut ak = AuthorizedKeys::load(&path)?;
             let removed = ak.revoke(&key_id);
-            ak.save(&path)?;
+            if removed {
+                ak.save(&path)?;
+            }
             println!(
                 "{}",
                 serde_json::json!({ "revoked": key_id, "was_present": removed })
