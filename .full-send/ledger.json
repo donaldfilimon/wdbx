@@ -1,0 +1,366 @@
+{
+  "schema": 1,
+  "goal": "DO EVERYTHING AND SHOW ALL (full-send on wdbx; earlier brief in this session: Finish wdbx. Continue from any existing branch and docs/STATUS.md. 1. Work out what it is and summarize it at the top of STATUS.md. 2. Get it building and tested, with a README quickstart that works. 3. Rules: own task/ branch, failing test first, full build/fmt/lint (-D warnings)/test gate before each commit, small commits, no push/force/reset/delete, tag numbers measured vs from a log. 4. Keep STATUS.md current with questions for Donald. 5. Use superpowers and Rust skills. 6. Stop and ask before architecture changes or secrets.)",
+  "created": "2026-11-24T08:24:22+00:00",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "docs/STATUS.md opens with a summary of what WDBX is, tags numbers (measured vs from a log), and keeps 'Next steps' and 'Blocked on Donald' sections",
+      "check": "grep -q '^## What WDBX is' docs/STATUS.md && grep -q '^## Next steps' docs/STATUS.md && grep -q '^## Blocked on Donald' docs/STATUS.md && grep -q '\u25cf' docs/STATUS.md && grep -q '\u25c6' docs/STATUS.md && test \"$(grep -n '^## ' docs/STATUS.md | head -1 | cut -d: -f2-)\" = '## What WDBX is'",
+      "source": "prompt",
+      "status": "done",
+      "added": "2026-11-24T08:24:22+00:00",
+      "evidence": {
+        "command": "grep -q '^## What WDBX is' docs/STATUS.md && grep -q '^## Next steps' docs/STATUS.md && grep -q '^## Blocked on Donald' docs/STATUS.md && grep -q '\u25cf' docs/STATUS.md && grep -q '\u25c6' docs/STATUS.md && test \"$(grep -n '^## ' docs/STATUS.md | head -1 | cut -d: -f2-)\" = '## What WDBX is'",
+        "exit_code": 0,
+        "at": "2026-11-24T08:24:56+00:00",
+        "tail": []
+      }
+    },
+    {
+      "id": "R2",
+      "text": "README quickstart runs as written against the built binary",
+      "check": "cargo test -p wdbx-cli --locked --test readme_quickstart",
+      "source": "prompt",
+      "status": "done",
+      "added": "2026-11-24T08:24:22+00:00",
+      "evidence": {
+        "command": "cargo test -p wdbx-cli --locked --test readme_quickstart",
+        "exit_code": 0,
+        "at": "2026-11-24T08:24:56+00:00",
+        "tail": [
+          "Finished `test` profile [unoptimized + debuginfo] target(s) in 0.30s",
+          "     Running tests/readme_quickstart.rs (target/debug/build/wdbx-cli/2656b057367962a5/out/readme_quickstart-2656b057367962a5)",
+          "",
+          "running 1 test",
+          "test readme_quickstart_runs_as_written ... ok",
+          "",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s"
+        ]
+      }
+    },
+    {
+      "id": "R3",
+      "text": "wdbx search: nearest blocks with text, sealed text withheld, bad --vector rejected",
+      "check": "cargo test -p wdbx-cli --locked --test cli search_",
+      "source": "inferred",
+      "status": "done",
+      "added": "2026-11-24T08:24:23+00:00",
+      "evidence": {
+        "command": "cargo test -p wdbx-cli --locked --test cli search_",
+        "exit_code": 0,
+        "at": "2026-11-24T08:24:56+00:00",
+        "tail": [
+          "     Running tests/cli.rs (target/debug/build/wdbx-cli/f9307b52efc6c7fb/out/cli-f9307b52efc6c7fb)",
+          "",
+          "running 3 tests",
+          "test search_lists_nearest_blocks_with_their_text ... ok",
+          "test search_rejects_a_vector_that_is_not_a_json_array_of_numbers ... ok",
+          "test search_does_not_print_sealed_text ... ok",
+          "",
+          "test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.20s"
+        ]
+      }
+    },
+    {
+      "id": "R4",
+      "text": "wdbxd accepts PutBlocksBatch requests over 4 MiB (e2e finding T2-F01-01)",
+      "check": "cargo test -p wdbx-client --locked --test uds_roundtrip batch_request_over_four_mebibytes",
+      "source": "repo",
+      "status": "done",
+      "added": "2026-11-24T08:24:23+00:00",
+      "evidence": {
+        "command": "cargo test -p wdbx-client --locked --test uds_roundtrip batch_request_over_four_mebibytes",
+        "exit_code": 0,
+        "at": "2026-11-24T08:24:57+00:00",
+        "tail": [
+          "   Compiling wdbx-server v0.1.0 (/Users/donald/sources/repos/wdbx/crates/wdbx-server)",
+          "    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.73s",
+          "     Running tests/uds_roundtrip.rs (target/debug/build/wdbx-client/d393894e5e620012/out/uds_roundtrip-d393894e5e620012)",
+          "",
+          "running 1 test",
+          "test batch_request_over_four_mebibytes_is_accepted_over_uds ... ok",
+          "",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 1.42s"
+        ]
+      }
+    },
+    {
+      "id": "R5",
+      "text": "README command 'wdbx token keygen --out client.key' writes an owner-only key",
+      "check": "cargo test -p wdbx-cli --locked --test cli token_keygen",
+      "source": "repo",
+      "status": "done",
+      "added": "2026-11-24T08:24:23+00:00",
+      "evidence": {
+        "command": "cargo test -p wdbx-cli --locked --test cli token_keygen",
+        "exit_code": 0,
+        "at": "2026-11-24T08:25:07+00:00",
+        "tail": [
+          "Finished `test` profile [unoptimized + debuginfo] target(s) in 0.10s",
+          "     Running tests/cli.rs (target/debug/build/wdbx-cli/f9307b52efc6c7fb/out/cli-f9307b52efc6c7fb)",
+          "",
+          "running 1 test",
+          "test token_keygen_writes_an_owner_only_key_to_a_bare_file_name ... ok",
+          "",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 5 filtered out; finished in 0.14s"
+        ]
+      }
+    },
+    {
+      "id": "R6",
+      "text": "CLI read commands work on a stopped replica's directory; writes are refused with a leader message",
+      "check": "cargo test -p wdbx-cli --locked --test cli replica",
+      "source": "inferred",
+      "status": "done",
+      "added": "2026-11-24T08:24:23+00:00",
+      "evidence": {
+        "command": "cargo test -p wdbx-cli --locked --test cli replica",
+        "exit_code": 0,
+        "at": "2026-11-24T08:25:08+00:00",
+        "tail": [
+          "Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s",
+          "     Running tests/cli.rs (target/debug/build/wdbx-cli/f9307b52efc6c7fb/out/cli-f9307b52efc6c7fb)",
+          "",
+          "running 2 tests",
+          "test stats_reads_a_replica_directory ... ok",
+          "test put_batch_on_a_replica_directory_is_refused_and_points_at_the_leader ... ok",
+          "",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.18s"
+        ]
+      }
+    },
+    {
+      "id": "R7",
+      "text": "Long ignored tests pass in release (power-loss sweep, 10k x 384 HNSW recall, encrypted batch timing)",
+      "check": "cargo test --workspace --release --locked -- --ignored",
+      "source": "repo",
+      "status": "done",
+      "added": "2026-11-24T08:24:23+00:00",
+      "evidence": {
+        "command": "cargo test --workspace --release --locked -- --ignored",
+        "exit_code": 0,
+        "at": "2026-11-24T08:26:16+00:00",
+        "tail": [
+          "",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "",
+          "   Doc-tests wdbx_server",
+          "",
+          "running 0 tests",
+          "",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+        ]
+      }
+    },
+    {
+      "id": "R8",
+      "text": "docs/BENCHMARKS.md is generated output naming a commit and the run conditions",
+      "check": "grep -q 'Git Commit:\\*\\* `[0-9a-f]\\{7\\}`' docs/BENCHMARKS.md && grep -q 'Run conditions' docs/BENCHMARKS.md && grep -q 'Invalid blocks accepted: 0' docs/BENCHMARKS.md",
+      "source": "repo",
+      "status": "done",
+      "added": "2026-11-24T08:24:23+00:00",
+      "evidence": {
+        "command": "grep -q 'Git Commit:\\*\\* `[0-9a-f]\\{7\\}`' docs/BENCHMARKS.md && grep -q 'Run conditions' docs/BENCHMARKS.md && grep -q 'Invalid blocks accepted: 0' docs/BENCHMARKS.md",
+        "exit_code": 0,
+        "at": "2026-11-24T08:28:41+00:00",
+        "tail": []
+      }
+    },
+    {
+      "id": "R9",
+      "text": "Full gate ./check.sh passes (fmt --check, clippy -D warnings, all tests, release build)",
+      "check": "CARGO_BUILD_JOBS=1 ./check.sh",
+      "source": "prompt",
+      "status": "done",
+      "added": "2026-11-24T08:24:23+00:00",
+      "evidence": {
+        "command": "CARGO_BUILD_JOBS=1 ./check.sh",
+        "exit_code": 0,
+        "at": "2026-11-24T08:25:08+00:00",
+        "tail": [
+          "",
+          "   Doc-tests wdbx_server",
+          "",
+          "running 0 tests",
+          "",
+          "test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "",
+          "    Finished `release` profile [optimized] target(s) in 0.25s"
+        ]
+      }
+    },
+    {
+      "id": "R10",
+      "text": "Read commands (stats, verify, dump, at, search, plus gc and rewind) on a missing store exit 1 with 'no WDBX store' and create nothing",
+      "check": "cargo test -p wdbx-cli --locked --test cli read_commands_on_a_missing_store",
+      "source": "audit",
+      "status": "done",
+      "added": "2026-11-24T08:30:17+00:00",
+      "evidence": {
+        "command": "cargo test -p wdbx-cli --locked --test cli read_commands_on_a_missing_store",
+        "exit_code": 0,
+        "at": "2026-11-24T08:30:17+00:00",
+        "tail": [
+          "Finished `test` profile [unoptimized + debuginfo] target(s) in 0.08s",
+          "     Running tests/cli.rs (target/debug/build/wdbx-cli/f9307b52efc6c7fb/out/cli-f9307b52efc6c7fb)",
+          "",
+          "running 1 test",
+          "test read_commands_on_a_missing_store_fail_and_create_nothing ... ok",
+          "",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.33s"
+        ]
+      }
+    },
+    {
+      "id": "R11",
+      "text": "wdbx search rejects non-finite query values",
+      "check": "cargo test -p wdbx-cli --locked --test cli search_rejects_a_vector_with_a_non_finite",
+      "source": "audit",
+      "status": "done",
+      "added": "2026-11-24T08:30:17+00:00",
+      "evidence": {
+        "command": "cargo test -p wdbx-cli --locked --test cli search_rejects_a_vector_with_a_non_finite",
+        "exit_code": 0,
+        "at": "2026-11-24T08:30:18+00:00",
+        "tail": [
+          "Finished `test` profile [unoptimized + debuginfo] target(s) in 0.04s",
+          "     Running tests/cli.rs (target/debug/build/wdbx-cli/f9307b52efc6c7fb/out/cli-f9307b52efc6c7fb)",
+          "",
+          "running 1 test",
+          "test search_rejects_a_vector_with_a_non_finite_number ... ok",
+          "",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.40s"
+        ]
+      }
+    },
+    {
+      "id": "R12",
+      "text": "CLI errors print as 'error: <message>' with exit 1, not Debug structs",
+      "check": "cargo test -p wdbx-cli --locked --test cli errors_are_printed_as_messages",
+      "source": "audit",
+      "status": "done",
+      "added": "2026-11-24T08:30:17+00:00",
+      "evidence": {
+        "command": "cargo test -p wdbx-cli --locked --test cli errors_are_printed_as_messages",
+        "exit_code": 0,
+        "at": "2026-11-24T08:30:18+00:00",
+        "tail": [
+          "Finished `test` profile [unoptimized + debuginfo] target(s) in 0.05s",
+          "     Running tests/cli.rs (target/debug/build/wdbx-cli/f9307b52efc6c7fb/out/cli-f9307b52efc6c7fb)",
+          "",
+          "running 1 test",
+          "test errors_are_printed_as_messages_not_debug_structs ... ok",
+          "",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.20s"
+        ]
+      }
+    },
+    {
+      "id": "R13",
+      "text": "Every wdbx and wdbx token subcommand has a --help description",
+      "check": "cargo test -p wdbx-cli --locked --test cli every_subcommand_has_a_description",
+      "source": "audit",
+      "status": "done",
+      "added": "2026-11-24T08:30:17+00:00",
+      "evidence": {
+        "command": "cargo test -p wdbx-cli --locked --test cli every_subcommand_has_a_description",
+        "exit_code": 0,
+        "at": "2026-11-24T08:30:19+00:00",
+        "tail": [
+          "Finished `test` profile [unoptimized + debuginfo] target(s) in 0.06s",
+          "     Running tests/cli.rs (target/debug/build/wdbx-cli/f9307b52efc6c7fb/out/cli-f9307b52efc6c7fb)",
+          "",
+          "running 1 test",
+          "test every_subcommand_has_a_description_in_help ... ok",
+          "",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 9 filtered out; finished in 0.27s"
+        ]
+      }
+    },
+    {
+      "id": "R14",
+      "text": "wdbxd binary: owner-only socket, clean SIGTERM exit, TCP refuses to start without authorized keys",
+      "check": "cargo test -p wdbx-server --locked --test wdbxd",
+      "source": "audit",
+      "status": "done",
+      "added": "2026-11-24T08:32:41+00:00",
+      "evidence": {
+        "command": "cargo test -p wdbx-server --locked --test wdbxd",
+        "exit_code": 0,
+        "at": "2026-11-24T08:32:41+00:00",
+        "tail": [
+          "    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.62s",
+          "     Running tests/wdbxd.rs (target/debug/build/wdbx-server/6816e4e4cdbefb61/out/wdbxd-6816e4e4cdbefb61)",
+          "",
+          "running 2 tests",
+          "test tcp_listen_without_authorized_keys_refuses_to_start ... ok",
+          "test serves_an_owner_only_socket_and_stops_cleanly_on_sigterm ... ok",
+          "",
+          "test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.41s"
+        ]
+      }
+    },
+    {
+      "id": "R15",
+      "text": "BENCHMARKS.md run time is not later than its commit",
+      "check": "grep -q 'between about 03:15 and 03:21 EST' docs/BENCHMARKS.md && test \"$(git log -1 --format=%ad --date=format:%H%M 7a94e06)\" -ge 0321",
+      "source": "audit",
+      "status": "done",
+      "added": "2026-11-24T08:32:41+00:00",
+      "evidence": {
+        "command": "grep -q 'between about 03:15 and 03:21 EST' docs/BENCHMARKS.md && test \"$(git log -1 --format=%ad --date=format:%H%M 7a94e06)\" -ge 0321",
+        "exit_code": 0,
+        "at": "2026-11-24T08:32:43+00:00",
+        "tail": []
+      }
+    }
+  ],
+  "assumptions": [
+    {
+      "id": "A1",
+      "text": "Work stays on branch task/wdbx-finish in the single checkout, not on main",
+      "why": "Donald's brief for this task says 'Work on your own task/ branch', which overrides the global main-only policy for this task",
+      "reverse": "git -C ~/sources/repos/wdbx switch main (the branch keeps every commit)",
+      "at": "2026-11-24T08:24:46+00:00"
+    },
+    {
+      "id": "A2",
+      "text": "'DO EVERYTHING' covers integrating the finished branch into local main by fast-forward only, after the audit and a green gate, announced in LOG first; never pushed",
+      "why": "Global policy: integrate completed, reviewed, tested work into local main when conflict-free and authorized; the merge was the open question and this prompt says do everything; main has not moved, so it is a pure fast-forward",
+      "reverse": "git -C ~/sources/repos/wdbx branch -f main ae8c170 (while not checked out on main) restores the old main; no commit is lost",
+      "at": "2026-11-24T08:24:46+00:00"
+    },
+    {
+      "id": "A3",
+      "text": "wdbx/target (3 GiB) is not deleted",
+      "why": "Full-send hard stop: no deleting caches to make room; Donald has not answered that question",
+      "reverse": "n/a; Donald can delete it any time, the next gate builds cold",
+      "at": "2026-11-24T08:24:46+00:00"
+    },
+    {
+      "id": "A4",
+      "text": "The five remaining wdbx e2e failures are fixed in the harness, not in WDBX",
+      "why": "They send BlockDrafts without required fields (created_at_utc_ms, monotonic_time_range) or expect TCP Health without a token, which W4 forbids by design; the harness lives in ~/sources/repos/.work/e2e-suite, owned by antigravity abbey-v1/e94eb9e3, outside this repo; making BlockDraft lenient is a wire/API contract change",
+      "reverse": "Add #[serde(default)] to those BlockDraft fields if Donald wants lenient drafts (additive, but changes the canonical draft contract)",
+      "at": "2026-11-24T08:24:47+00:00"
+    },
+    {
+      "id": "A5",
+      "text": "Two wall-clock tests (sequential_* scales) keep their bounds",
+      "why": "They pass alone in 3.5 s of a 10 s bound and in every gate below load ~150; failures were only at load 76-333 on docs-only diffs; loosening them would weaken the regression they guard",
+      "reverse": "Raise the bounds or mark them #[ignore] if gates must run on an overloaded machine",
+      "at": "2026-11-24T08:24:47+00:00"
+    },
+    {
+      "id": "A6",
+      "text": "Harness-level bypasses and new architecture (TLS, failover, sealed-key shipping to replicas) are out of scope",
+      "why": "The brief says stop and ask before architecture changes; none is needed for the requested outcome",
+      "reverse": "n/a",
+      "at": "2026-11-24T08:24:47+00:00"
+    }
+  ],
+  "improvements": [],
+  "runs": [],
+  "updated": "2026-11-24T08:34:24+00:00"
+}

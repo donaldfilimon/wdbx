@@ -1,0 +1,42 @@
+# full-send ledger
+
+Goal: DO EVERYTHING AND SHOW ALL (full-send on wdbx; earlier brief in this session: Finish wdbx. Continue from any existing branch and docs/STATUS.md. 1. Work out what it is and summarize it at the top of STATUS.md. 2. Get it building and tested, with a README quickstart that works. 3. Rules: own task/ branch, failing test first, full build/fmt/lint (-D warnings)/test gate before each commit, small commits, no push/force/reset/delete, tag numbers measured vs from a log. 4. Keep STATUS.md current with questions for Donald. 5. Use superpowers and Rust skills. 6. Stop and ask before architecture changes or secrets.)
+
+Created 2026-11-24T08:24:22+00:00 · updated 2026-11-24T08:34:24+00:00
+
+## Requirements
+
+| ID | Status | Requirement | Check | Last result |
+|---|---|---|---|---|
+| R1 | done | docs/STATUS.md opens with a summary of what WDBX is, tags numbers (measured vs from a log), and keeps 'Next steps' and 'Blocked on Donald' sections | `grep -q '^## What WDBX is' docs/STATUS.md && grep -q '^## Next steps' docs/STATUS.md && grep -q '^## Blocked on Donald' docs/STATUS.md && grep -q '●' docs/STATUS.md && grep -q '◆' docs/STATUS.md && test "$(grep -n '^## ' docs/STATUS.md \| head -1 \| cut -d: -f2-)" = '## What WDBX is'` | exit 0 at 2026-11-24T08:24:56+00:00 |
+| R2 | done | README quickstart runs as written against the built binary | `cargo test -p wdbx-cli --locked --test readme_quickstart` | exit 0 at 2026-11-24T08:24:56+00:00 |
+| R3 | done | wdbx search: nearest blocks with text, sealed text withheld, bad --vector rejected | `cargo test -p wdbx-cli --locked --test cli search_` | exit 0 at 2026-11-24T08:24:56+00:00 |
+| R4 | done | wdbxd accepts PutBlocksBatch requests over 4 MiB (e2e finding T2-F01-01) | `cargo test -p wdbx-client --locked --test uds_roundtrip batch_request_over_four_mebibytes` | exit 0 at 2026-11-24T08:24:57+00:00 |
+| R5 | done | README command 'wdbx token keygen --out client.key' writes an owner-only key | `cargo test -p wdbx-cli --locked --test cli token_keygen` | exit 0 at 2026-11-24T08:25:07+00:00 |
+| R6 | done | CLI read commands work on a stopped replica's directory; writes are refused with a leader message | `cargo test -p wdbx-cli --locked --test cli replica` | exit 0 at 2026-11-24T08:25:08+00:00 |
+| R7 | done | Long ignored tests pass in release (power-loss sweep, 10k x 384 HNSW recall, encrypted batch timing) | `cargo test --workspace --release --locked -- --ignored` | exit 0 at 2026-11-24T08:26:16+00:00 |
+| R8 | done | docs/BENCHMARKS.md is generated output naming a commit and the run conditions | `grep -q 'Git Commit:\*\* `[0-9a-f]\{7\}`' docs/BENCHMARKS.md && grep -q 'Run conditions' docs/BENCHMARKS.md && grep -q 'Invalid blocks accepted: 0' docs/BENCHMARKS.md` | exit 0 at 2026-11-24T08:28:41+00:00 |
+| R9 | done | Full gate ./check.sh passes (fmt --check, clippy -D warnings, all tests, release build) | `CARGO_BUILD_JOBS=1 ./check.sh` | exit 0 at 2026-11-24T08:25:08+00:00 |
+| R10 | done | Read commands (stats, verify, dump, at, search, plus gc and rewind) on a missing store exit 1 with 'no WDBX store' and create nothing | `cargo test -p wdbx-cli --locked --test cli read_commands_on_a_missing_store` | exit 0 at 2026-11-24T08:30:17+00:00 |
+| R11 | done | wdbx search rejects non-finite query values | `cargo test -p wdbx-cli --locked --test cli search_rejects_a_vector_with_a_non_finite` | exit 0 at 2026-11-24T08:30:18+00:00 |
+| R12 | done | CLI errors print as 'error: <message>' with exit 1, not Debug structs | `cargo test -p wdbx-cli --locked --test cli errors_are_printed_as_messages` | exit 0 at 2026-11-24T08:30:18+00:00 |
+| R13 | done | Every wdbx and wdbx token subcommand has a --help description | `cargo test -p wdbx-cli --locked --test cli every_subcommand_has_a_description` | exit 0 at 2026-11-24T08:30:19+00:00 |
+| R14 | done | wdbxd binary: owner-only socket, clean SIGTERM exit, TCP refuses to start without authorized keys | `cargo test -p wdbx-server --locked --test wdbxd` | exit 0 at 2026-11-24T08:32:41+00:00 |
+| R15 | done | BENCHMARKS.md run time is not later than its commit | `grep -q 'between about 03:15 and 03:21 EST' docs/BENCHMARKS.md && test "$(git log -1 --format=%ad --date=format:%H%M 7a94e06)" -ge 0321` | exit 0 at 2026-11-24T08:32:43+00:00 |
+
+## Assumptions
+
+- **A1** Work stays on branch task/wdbx-finish in the single checkout, not on main — why: Donald's brief for this task says 'Work on your own task/ branch', which overrides the global main-only policy for this task. Reverse: git -C ~/sources/repos/wdbx switch main (the branch keeps every commit)
+- **A2** 'DO EVERYTHING' covers integrating the finished branch into local main by fast-forward only, after the audit and a green gate, announced in LOG first; never pushed — why: Global policy: integrate completed, reviewed, tested work into local main when conflict-free and authorized; the merge was the open question and this prompt says do everything; main has not moved, so it is a pure fast-forward. Reverse: git -C ~/sources/repos/wdbx branch -f main ae8c170 (while not checked out on main) restores the old main; no commit is lost
+- **A3** wdbx/target (3 GiB) is not deleted — why: Full-send hard stop: no deleting caches to make room; Donald has not answered that question. Reverse: n/a; Donald can delete it any time, the next gate builds cold
+- **A4** The five remaining wdbx e2e failures are fixed in the harness, not in WDBX — why: They send BlockDrafts without required fields (created_at_utc_ms, monotonic_time_range) or expect TCP Health without a token, which W4 forbids by design; the harness lives in ~/sources/repos/.work/e2e-suite, owned by antigravity abbey-v1/e94eb9e3, outside this repo; making BlockDraft lenient is a wire/API contract change. Reverse: Add #[serde(default)] to those BlockDraft fields if Donald wants lenient drafts (additive, but changes the canonical draft contract)
+- **A5** Two wall-clock tests (sequential_* scales) keep their bounds — why: They pass alone in 3.5 s of a 10 s bound and in every gate below load ~150; failures were only at load 76-333 on docs-only diffs; loosening them would weaken the regression they guard. Reverse: Raise the bounds or mark them #[ignore] if gates must run on an overloaded machine
+- **A6** Harness-level bypasses and new architecture (TLS, failover, sealed-key shipping to replicas) are out of scope — why: The brief says stop and ask before architecture changes; none is needed for the requested outcome. Reverse: n/a
+
+## Improvements
+
+- none yet
+
+## Runs
+
+- none yet
