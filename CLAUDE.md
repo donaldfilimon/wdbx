@@ -18,7 +18,7 @@ cargo bench -p wdbx --bench search           # criterion benchmark
 cargo test -p wdbx-client --test auth --locked     # wdbxd token auth / uid filtering end to end
 cargo test -p wdbx-client --test replica --locked  # leader -> replica streaming end to end
 cargo test --workspace --release --locked -- --ignored   # power-loss sweep, 10k x 384 HNSW recall
-cargo run -p wdbx-cli -- --help              # `wdbx` CLI: verify, stats, dump, rewind, at, put-batch, gc, token, replication-key, poison-bench, pattern-bench, bench
+cargo run -p wdbx-cli -- --help              # `wdbx` CLI: verify, stats, dump, rewind, at, put-batch, search, gc, token, replication-key, poison-bench, pattern-bench, bench
 cargo run -p wdbx-server -- --help           # `wdbxd` daemon (UDS, loopback TCP via --listen, --replica-of)
 ```
 

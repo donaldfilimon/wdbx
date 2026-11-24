@@ -78,6 +78,19 @@ enum Cmd {
     /// Atomically write a batch of simple drafts read as a JSON array from stdin. Each item:
     /// `{"collection", "text", "vector"?, "embedder_id"?, "created_at_utc_ms"?, "encrypted"?}`.
     PutBatch,
+    /// Print the `k` blocks nearest to a query vector (exact cosine) as one line of JSON.
+    /// Sealed (`Encrypted`) blocks are listed without their text.
+    Search {
+        collection: String,
+        /// Query vector as a JSON array of numbers, for example `'[0.9, 0.1, 0]'`.
+        #[arg(long)]
+        vector: String,
+        /// Embedder id the vectors were written with (`put-batch` uses `default`).
+        #[arg(long, default_value = "default")]
+        embedder: String,
+        #[arg(long, default_value_t = 5)]
+        k: usize,
+    },
     /// Remove blobs no WAL record references (and sealed payloads of erased blocks).
     Gc {
         /// Keep unreferenced blobs younger than this, so pending uploads survive.
@@ -135,6 +148,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 })
                 .collect();
             println!("{}", serde_json::json!({ "blocks": out }));
+        }
+        Cmd::Search {
+            collection,
+            vector,
+            embedder,
+            k,
+        } => {
+            let query: Vec<f32> = serde_json::from_str(&vector)
+                .map_err(|e| format!("--vector must be a JSON array of numbers: {e}"))?;
+            let db = Db::open(&dir, DbOptions::default())?;
+            let hits = db.search_vectors(&collection, &embedder, &query, Metric::Cosine, k)?;
+            let out: Vec<serde_json::Value> = hits.iter().map(|h| hit_json(&db, h)).collect();
+            println!("{}", serde_json::json!({ "hits": out }));
         }
         Cmd::Gc { min_age_secs } => {
             let db = Db::open(&dir, DbOptions::default())?;
@@ -569,6 +595,22 @@ impl SimpleDraft {
         }
         d
     }
+}
+
+/// One search hit as JSON. The text of a sealed block is never printed.
+fn hit_json(db: &Db, hit: &IndexHit) -> serde_json::Value {
+    let block = db.get(&hit.block_id);
+    let sealed = block
+        .as_ref()
+        .is_some_and(|b| b.retention == wdbx::RetentionClass::Encrypted);
+    let text = block.as_ref().filter(|_| !sealed).map(|b| b.text.as_str());
+    serde_json::json!({
+        "block_id": hex::encode(hit.block_id),
+        "score": hit.score,
+        "seq": block.as_ref().map(|b| b.seq),
+        "sealed": sealed,
+        "text": text,
+    })
 }
 
 fn run_token(cmd: TokenCmd, dir: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {

@@ -1,0 +1,96 @@
+//! Runs the built `wdbx` binary against a temporary store.
+#![cfg(unix)]
+
+use std::io::Write;
+use std::path::Path;
+use std::process::{Command, Output, Stdio};
+
+const NOTES: &str = r#"[
+  {"collection": "notes", "text": "the cat sat on the mat", "vector": [1, 0, 0]},
+  {"collection": "notes", "text": "dogs chase cars", "vector": [0, 1, 0]},
+  {"collection": "notes", "text": "door code 4321", "vector": [0, 0, 1], "encrypted": true}
+]"#;
+
+fn wdbx(store: &Path, args: &[&str], stdin: Option<&str>) -> Output {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_wdbx"))
+        .arg("--data-dir")
+        .arg(store)
+        .args(args)
+        .env_remove("WDBX_HOME")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn wdbx");
+    let mut pipe = child.stdin.take().expect("stdin pipe");
+    if let Some(input) = stdin {
+        pipe.write_all(input.as_bytes()).expect("write stdin");
+    }
+    drop(pipe);
+    child.wait_with_output().expect("wait for wdbx")
+}
+
+fn stdout_json(out: &Output) -> serde_json::Value {
+    assert!(
+        out.status.success(),
+        "wdbx failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    serde_json::from_slice(&out.stdout).expect("stdout is JSON")
+}
+
+#[test]
+fn search_lists_nearest_blocks_with_their_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = dir.path().join("store");
+    let put = stdout_json(&wdbx(&store, &["put-batch"], Some(NOTES)));
+    let cat_id = put["blocks"][0]["block_id"].as_str().unwrap().to_owned();
+
+    let found = stdout_json(&wdbx(
+        &store,
+        &["search", "notes", "--vector", "[0.9, 0.1, 0]", "--k", "2"],
+        None,
+    ));
+
+    let hits = found["hits"].as_array().expect("hits array");
+    assert_eq!(hits.len(), 2, "{found}");
+    assert_eq!(hits[0]["block_id"], cat_id.as_str());
+    assert_eq!(hits[0]["text"], "the cat sat on the mat");
+    assert_eq!(hits[1]["text"], "dogs chase cars");
+    assert!(hits[0]["score"].as_f64().unwrap() > hits[1]["score"].as_f64().unwrap());
+}
+
+#[test]
+fn search_does_not_print_sealed_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = dir.path().join("store");
+    stdout_json(&wdbx(&store, &["put-batch"], Some(NOTES)));
+
+    let out = wdbx(
+        &store,
+        &["search", "notes", "--vector", "[0, 0, 1]", "--k", "1"],
+        None,
+    );
+    let found = stdout_json(&out);
+
+    assert_eq!(found["hits"][0]["sealed"], true, "{found}");
+    assert!(found["hits"][0]["text"].is_null(), "{found}");
+    assert!(!String::from_utf8_lossy(&out.stdout).contains("4321"));
+}
+
+#[test]
+fn search_rejects_a_vector_that_is_not_a_json_array_of_numbers() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = dir.path().join("store");
+    stdout_json(&wdbx(&store, &["put-batch"], Some(NOTES)));
+
+    let out = wdbx(&store, &["search", "notes", "--vector", "0.9,0.1"], None);
+
+    assert_eq!(out.status.code(), Some(1));
+    assert!(out.stdout.is_empty());
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("--vector"),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
