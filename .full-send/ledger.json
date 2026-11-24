@@ -931,6 +931,153 @@
           "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 2 filtered out; finished in 0.05s"
         ]
       }
+    },
+    {
+      "id": "I15",
+      "text": "Revoking a client key ends its open StreamWal",
+      "check": "cargo test -p wdbx-client --test auth --locked revoking_a_key_ends_its_open_wal_stream",
+      "status": "done",
+      "at": "2026-11-24T15:03:00+00:00",
+      "baseline": {
+        "command": "cargo test -p wdbx-client --test auth --locked revoking_a_key_ends_its_open_wal_stream",
+        "exit_code": 101,
+        "at": "2026-11-24T15:02:52+00:00",
+        "tail": [
+          "",
+          "",
+          "failures:",
+          "    revoking_a_key_ends_its_open_wal_stream",
+          "",
+          "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 4 filtered out; finished in 3.09s",
+          "",
+          "error: test failed, to rerun pass `-p wdbx-client --test auth`"
+        ]
+      },
+      "evidence": {
+        "command": "cargo test -p wdbx-client --test auth --locked revoking_a_key_ends_its_open_wal_stream",
+        "exit_code": 0,
+        "at": "2026-11-24T15:07:09+00:00",
+        "tail": [
+          "   Compiling wdbx-server v0.1.0 (/Users/donald/sources/repos/wdbx/crates/wdbx-server)",
+          "    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.74s",
+          "     Running tests/auth.rs (target/debug/build/wdbx-client/4038dcc309a11eec/out/auth-4038dcc309a11eec)",
+          "",
+          "running 1 test",
+          "test revoking_a_key_ends_its_open_wal_stream ... ok",
+          "",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 0.10s"
+        ]
+      }
+    },
+    {
+      "id": "I16",
+      "text": "wdbx-client maps only real table-capacity ResourceExhausted to TableCapacityExceeded",
+      "check": "cargo test -p wdbx-client --lib --locked only_table_capacity_maps",
+      "status": "done",
+      "at": "2026-11-24T15:03:05+00:00",
+      "baseline": {
+        "command": "cargo test -p wdbx-client --lib --locked only_table_capacity_maps",
+        "exit_code": 101,
+        "at": "2026-11-24T15:03:05+00:00",
+        "tail": [
+          "",
+          "",
+          "failures:",
+          "    status_tests::only_table_capacity_maps_to_table_capacity_exceeded",
+          "",
+          "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s",
+          "",
+          "error: test failed, to rerun pass `-p wdbx-client --lib`"
+        ]
+      },
+      "evidence": {
+        "command": "cargo test -p wdbx-client --lib --locked only_table_capacity_maps",
+        "exit_code": 0,
+        "at": "2026-11-24T15:07:17+00:00",
+        "tail": [
+          "Compiling wdbx-client v0.1.0 (/Users/donald/sources/repos/wdbx/crates/wdbx-client)",
+          "    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.77s",
+          "     Running unittests src/lib.rs (target/debug/build/wdbx-client/b2bfb2e8efe27de8/out/wdbx_client-b2bfb2e8efe27de8)",
+          "",
+          "running 1 test",
+          "test status_tests::only_table_capacity_maps_to_table_capacity_exceeded ... ok",
+          "",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s"
+        ]
+      }
+    },
+    {
+      "id": "I17",
+      "text": "CheckAnomaly sample_k is capped (InvalidArgument over the cap)",
+      "check": "cargo test -p wdbx --lib --locked an_oversized_sample_k_is_refused",
+      "status": "done",
+      "at": "2026-11-24T15:03:08+00:00",
+      "baseline": {
+        "command": "cargo test -p wdbx --lib --locked an_oversized_sample_k_is_refused",
+        "exit_code": 101,
+        "at": "2026-11-24T15:03:05+00:00",
+        "tail": [
+          "",
+          "",
+          "failures:",
+          "    anomaly::cap_tests::an_oversized_sample_k_is_refused",
+          "",
+          "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 24 filtered out; finished in 0.03s",
+          "",
+          "error: test failed, to rerun pass `-p wdbx --lib`"
+        ]
+      },
+      "evidence": {
+        "command": "cargo test -p wdbx --lib --locked an_oversized_sample_k_is_refused",
+        "exit_code": 0,
+        "at": "2026-11-24T15:07:18+00:00",
+        "tail": [
+          "Compiling wdbx v0.1.0 (/Users/donald/sources/repos/wdbx/crates/wdbx)",
+          "    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.73s",
+          "     Running unittests src/lib.rs (target/debug/build/wdbx/9915c6f8ad7bce93/out/wdbx-9915c6f8ad7bce93)",
+          "",
+          "running 1 test",
+          "test anomaly::cap_tests::an_oversized_sample_k_is_refused ... ok",
+          "",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 24 filtered out; finished in 0.03s"
+        ]
+      }
+    },
+    {
+      "id": "I18",
+      "text": "Concurrent identical put_blob uses unique temp names",
+      "check": "cargo test -p wdbx --lib --locked concurrent_identical_durable_writes_do_not_collide",
+      "status": "done",
+      "at": "2026-11-24T15:03:08+00:00",
+      "baseline": {
+        "command": "cargo test -p wdbx --lib --locked concurrent_identical_durable_writes_do_not_collide",
+        "exit_code": 101,
+        "at": "2026-11-24T15:03:08+00:00",
+        "tail": [
+          "",
+          "",
+          "failures:",
+          "    fsutil::tmp_race_tests::concurrent_identical_durable_writes_do_not_collide",
+          "",
+          "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 24 filtered out; finished in 0.01s",
+          "",
+          "error: test failed, to rerun pass `-p wdbx --lib`"
+        ]
+      },
+      "evidence": {
+        "command": "cargo test -p wdbx --lib --locked concurrent_identical_durable_writes_do_not_collide",
+        "exit_code": 0,
+        "at": "2026-11-24T15:07:20+00:00",
+        "tail": [
+          "Finished `test` profile [unoptimized + debuginfo] target(s) in 0.11s",
+          "     Running unittests src/lib.rs (target/debug/build/wdbx/9915c6f8ad7bce93/out/wdbx-9915c6f8ad7bce93)",
+          "",
+          "running 1 test",
+          "test fsutil::tmp_race_tests::concurrent_identical_durable_writes_do_not_collide ... ok",
+          "",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 24 filtered out; finished in 1.96s"
+        ]
+      }
     }
   ],
   "runs": [
@@ -1006,7 +1153,16 @@
       "commits": [
         "e5f787a,7914f29,ea7309e"
       ]
+    },
+    {
+      "at": "2026-11-24T15:07:43+00:00",
+      "mode": "improve",
+      "harness": "claude-code",
+      "summary": "Fixed 4 defects test-first: stream revocation, ResourceExhausted mapping, sample_k cap, put_blob tmp race; gate rc=0",
+      "commits": [
+        "1d090eb,1ce536b,2d9dd0c,58f48d4"
+      ]
     }
   ],
-  "updated": "2026-11-24T14:04:43+00:00"
+  "updated": "2026-11-24T15:07:43+00:00"
 }

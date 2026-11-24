@@ -59,16 +59,7 @@ Public API changes are additive only: `wdbx::replica::ReplicaConfig::load`, `wdb
 
 ## What's left, in order
 
-1. **Four of seven defects remain** (items 1, 3 and 7 below were fixed by `claude rsi/0fd756eb` at `e5f787a`, `7914f29`, `ea7309e`; `./check.sh` rc=0, 116 passed ● on that tree; the first two gate attempts failed once on a clippy lint in my new test and once on the known wall-clock test at load 114). Original list, from a read-only workflow review (7 finders, 2 refuting skeptics per finding; each survived both). Not fixed because full send takes at most five per pass. Highest value first:
-   1. `KeyRegistry::load_or_create` (`crates/wdbx/src/crypto.rs`) accepts a group/world-readable `keys.cbor`, which holds the node signing secret; every other secret file is refused when too open.
-   2. Revoking a client key does not end that client's already-open `StreamWal` (`crates/wdbx-server/src/lib.rs`, token checked only when the stream starts).
-   3. The `Verify` RPC does not validate its range (`crates/wdbx-server/src/lib.rs`); the CLI does since `441f09f`.
-   4. `wdbx-client` maps every gRPC `ResourceExhausted` to `TableCapacityExceeded` (`crates/wdbx-client/src/lib.rs` `map_status`), mislabelling message-size errors.
-   5. `CheckAnomaly`'s `sample_k` from the wire is unbounded (`crates/wdbx/src/anomaly.rs`, all-pairs cost).
-   6. Concurrent `put_blob` of identical bytes can race on the shared `<digest>.tmp` name (`crates/wdbx/src/fsutil.rs` `tmp_sibling`).
-   7. `wdbxd --leader-pubkey` without `--replica-of` starts as a writable leader (`crates/wdbx-server/src/main.rs`, `requires` is one-way).
-
-   For each: write the failing test first, register it with `fullsend.py improve --expect-fail`, fix, run `./check.sh`, then commit only if it passed.
+1. **All seven review defects are fixed** by `claude rsi/0fd756eb` on 2026-11-24: `e5f787a`, `7914f29`, `ea7309e`, `1d090eb` (sample_k cap 4096, InvalidArgument over it), `1ce536b` (per-writer unique `.tmp` names), `2d9dd0c` (revoked key ends its open `StreamWal` with UNAUTHENTICATED), `58f48d4` (server now sends `table_capacity:<table>:<cap>`; the client maps only that to `TableCapacityExceeded`, other `ResourceExhausted` becomes an I/O error). Each has a fail-first test; `./check.sh` rc=0 on the tree. Note: a client built against the old server format will see capacity errors as I/O errors until upgraded.
 2. **Re-gate the dependents** against wdbx `a39b360`: `../abi` (`./check.sh` there) and `../abbey`. Their owners run this, not the wdbx owner.
 3. **Known gate weaknesses** (no action taken):
    - Two tests assert wall-clock bounds (`durability::sequential_encrypted_put_scales` < 60 s, `integration::sequential_single_put_scales_without_quadratic_stall` < 10 s). They fail only when the machine is overloaded (load average 76–333 ●); alone the integration one takes 3.3–3.7 s ●.

@@ -2,7 +2,7 @@
 
 Goal: DO EVERYTHING AND SHOW ALL (full-send on wdbx; earlier brief in this session: Finish wdbx. Continue from any existing branch and docs/STATUS.md. 1. Work out what it is and summarize it at the top of STATUS.md. 2. Get it building and tested, with a README quickstart that works. 3. Rules: own task/ branch, failing test first, full build/fmt/lint (-D warnings)/test gate before each commit, small commits, no push/force/reset/delete, tag numbers measured vs from a log. 4. Keep STATUS.md current with questions for Donald. 5. Use superpowers and Rust skills. 6. Stop and ask before architecture changes or secrets.)
 
-Created 2026-11-24T08:24:22+00:00 · updated 2026-11-24T14:04:43+00:00
+Created 2026-11-24T08:24:22+00:00 · updated 2026-11-24T15:07:43+00:00
 
 ## Requirements
 
@@ -53,6 +53,10 @@ Created 2026-11-24T08:24:22+00:00 · updated 2026-11-24T14:04:43+00:00
 - **I12** [done] KeyRegistry::load_or_create refuses a group/world-readable keys.cbor (holds the node signing secret) (`cargo test -p wdbx --locked --test key_registry a_group_or_world`)
 - **I13** [done] Verify RPC rejects an empty, inverted or past-head range like the CLI does (`cargo test -p wdbx-client --locked --test uds_roundtrip verify_rpc_rejects`)
 - **I14** [done] wdbxd --leader-pubkey without --replica-of refuses to start instead of running as a writable leader (`cargo test -p wdbx-server --locked --test wdbxd leader_pubkey_without`)
+- **I15** [done] Revoking a client key ends its open StreamWal (`cargo test -p wdbx-client --test auth --locked revoking_a_key_ends_its_open_wal_stream`)
+- **I16** [done] wdbx-client maps only real table-capacity ResourceExhausted to TableCapacityExceeded (`cargo test -p wdbx-client --lib --locked only_table_capacity_maps`)
+- **I17** [done] CheckAnomaly sample_k is capped (InvalidArgument over the cap) (`cargo test -p wdbx --lib --locked an_oversized_sample_k_is_refused`)
+- **I18** [done] Concurrent identical put_blob uses unique temp names (`cargo test -p wdbx --lib --locked concurrent_identical_durable_writes_do_not_collide`)
 
 ## Runs
 
@@ -62,3 +66,4 @@ Created 2026-11-24T08:24:22+00:00 · updated 2026-11-24T14:04:43+00:00
 - 2026-11-24T13:00:48+00:00 · improve · claude-code · complete all with a workflow: 7 read-only finders + 2 refuting skeptics each (39 agents) confirmed 12 of 16 findings; fixed the top 5 by value/risk: I6/I7 one-way key revocation, I8 checkpoint bound to the WAL, I9 approx search after deletes, I11 wdbxd shutdown with an open replica stream. I10 is a mistaken placeholder (rejected). 545dac3 was committed with a failing clippy gate, fixed in 7ba6c95. Remaining 7 findings listed in STATUS next steps. Gate 113 passed. (5f7a045, 352fac5, 17ea88e, 545dac3, 7ba6c95, 5f6cc0f)
 - 2026-11-24T13:18:12+00:00 · improve · claude-code · Follow-up in the same pass: fixed my own racy wdbxd smoke test (afae932) after a full-send verify failed once on R9; two verifies then passed. (afae932, a371096)
 - 2026-11-24T14:04:43+00:00 · improve · claude-code · I12 keys.cbor refused when group/world readable, I13 Verify RPC validates range, I14 wdbxd --leader-pubkey requires --replica-of; 3 kept, 0 rejected; gate 116 passed (e5f787a,7914f29,ea7309e)
+- 2026-11-24T15:07:43+00:00 · improve · claude-code · Fixed 4 defects test-first: stream revocation, ResourceExhausted mapping, sample_k cap, put_blob tmp race; gate rc=0 (1d090eb,1ce536b,2d9dd0c,58f48d4)
