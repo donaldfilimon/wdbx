@@ -150,3 +150,24 @@ fn tcp_listen_without_authorized_keys_refuses_to_start() {
     assert!(!status.success(), "started without keys; stderr:\n{stderr}");
     assert!(stderr.contains("no authorized keys"), "{stderr}");
 }
+
+#[test]
+fn leader_pubkey_without_replica_of_refuses_to_start() {
+    let dir = TempDir::new("pubkey");
+    let store = dir.0.join("store");
+    let sock = dir.0.join("w.sock");
+    let daemon = Daemon::start(&[
+        "--data-dir".as_ref(),
+        store.as_os_str(),
+        "--socket".as_ref(),
+        sock.as_os_str(),
+        "--leader-pubkey".as_ref(),
+        "00".repeat(32).as_ref(),
+    ]);
+
+    let (status, stderr) = daemon.wait(Duration::from_secs(20));
+
+    assert!(!status.success(), "started as a leader; stderr:\n{stderr}");
+    assert!(stderr.contains("--replica-of"), "{stderr}");
+    assert!(!store.join("wal").exists(), "no store may be created");
+}

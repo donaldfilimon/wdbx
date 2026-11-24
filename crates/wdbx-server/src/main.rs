@@ -40,7 +40,7 @@ struct Args {
     replica_of: Option<String>,
 
     /// The leader's replication public key (hex; `wdbx replication-key` on the leader prints it).
-    #[arg(long)]
+    #[arg(long, requires = "replica_of")]
     leader_pubkey: Option<String>,
 
     /// Client key used to authenticate to a TCP leader.
