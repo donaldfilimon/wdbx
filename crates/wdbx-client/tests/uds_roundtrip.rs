@@ -339,3 +339,21 @@ async fn batch_request_over_four_mebibytes_is_accepted_over_uds() {
     assert_eq!(hits[0].block_id, blocks[1234].block_id);
     srv.shutdown().await;
 }
+
+#[tokio::test]
+async fn shutdown_finishes_while_a_replica_stream_is_open() {
+    let srv = UdsServer::start().await;
+    srv.client
+        .put_block(BlockDraft::simple("c", "one", current_unix_ms()))
+        .await
+        .unwrap();
+    let stream = srv.client.stream_wal(1, [0u8; 32]).await.unwrap();
+
+    let stopped = tokio::time::timeout(std::time::Duration::from_secs(5), srv.shutdown()).await;
+
+    assert!(
+        stopped.is_ok(),
+        "server did not stop while a WAL stream was open"
+    );
+    drop(stream);
+}

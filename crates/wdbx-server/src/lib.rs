@@ -20,6 +20,9 @@ pub struct WdbxGrpcService {
     db: Arc<Db>,
     metrics: Arc<Metrics>,
     identity: std::sync::OnceLock<Arc<wdbx::replica::ReplicationIdentity>>,
+    /// Set to `true` when the server starts shutting down, so long-lived `StreamWal` responses end
+    /// and graceful shutdown can finish.
+    closing: tokio::sync::watch::Sender<bool>,
 }
 
 impl WdbxGrpcService {
@@ -32,6 +35,7 @@ impl WdbxGrpcService {
             db,
             metrics,
             identity: std::sync::OnceLock::new(),
+            closing: tokio::sync::watch::Sender::new(false),
         }
     }
 }
@@ -175,17 +179,21 @@ impl MemoryService for WdbxGrpcService {
         }
         let db = self.db.clone();
         let id = self.identity()?;
+        let mut closing = self.closing.subscribe();
         let (tx, rx) = tokio::sync::mpsc::channel(4);
         tokio::spawn(async move {
             let mut next = from;
             loop {
-                if tx.is_closed() {
+                if tx.is_closed() || *closing.borrow() {
                     return;
                 }
                 // The WAL head (not the snapshot) so trailing key events are streamed too.
                 let (head, _) = db.wal_head();
                 if next > head {
-                    tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+                    tokio::select! {
+                        _ = tokio::time::sleep(std::time::Duration::from_millis(20)) => {}
+                        _ = closing.changed() => {}
+                    }
                     continue;
                 }
                 let src = db.clone();
@@ -525,9 +533,31 @@ type ServeResult = Result<(), Box<dyn std::error::Error + Send + Sync>>;
 /// The gRPC service as `wdbxd` serves it. Requests may be as large as the responses clients
 /// accept; tonic's 4 MiB default is smaller than one `PutBlocksBatch` of a few thousand
 /// embedded blocks. Peers are admitted (uid or token) before a request body is read.
-fn memory_service(db: Arc<Db>, metrics: Arc<Metrics>) -> MemoryServiceServer<WdbxGrpcService> {
-    MemoryServiceServer::new(WdbxGrpcService::with_metrics(db, metrics))
-        .max_decoding_message_size(wdbx::replica::MAX_MESSAGE_BYTES)
+fn memory_service(
+    db: Arc<Db>,
+    metrics: Arc<Metrics>,
+) -> (
+    MemoryServiceServer<WdbxGrpcService>,
+    tokio::sync::watch::Sender<bool>,
+) {
+    let service = WdbxGrpcService::with_metrics(db, metrics);
+    let closing = service.closing.clone();
+    let server = MemoryServiceServer::new(service)
+        .max_decoding_message_size(wdbx::replica::MAX_MESSAGE_BYTES);
+    (server, closing)
+}
+
+/// Wraps a server's shutdown future so that, once it fires, open `StreamWal` responses end:
+/// tonic's graceful shutdown waits for every in-flight response, and a replica's stream never
+/// finishes on its own.
+fn closing_streams(
+    closing: tokio::sync::watch::Sender<bool>,
+    shutdown: impl std::future::Future<Output = ()> + Send + 'static,
+) -> impl std::future::Future<Output = ()> + Send + 'static {
+    async move {
+        shutdown.await;
+        closing.send_replace(true);
+    }
 }
 
 /// Serves on a Unix socket, admitting only connections from the socket owner's uid.
@@ -580,7 +610,8 @@ pub async fn serve_uds_with(
         },
         Err(e) => Some(Err(e)),
     });
-    let svc = memory_service(db, metrics.clone());
+    let (svc, closing) = memory_service(db, metrics.clone());
+    let shutdown = closing_streams(closing, shutdown);
     let mut builder = Server::builder().layer(MetricsLayer(metrics.clone()));
     match opts.verifier {
         Some(v) => {
@@ -641,7 +672,8 @@ pub async fn serve_tcp_with(
         );
     }
     let metrics = opts.metrics.clone().unwrap_or_default();
-    let svc = memory_service(db, metrics.clone());
+    let (svc, closing) = memory_service(db, metrics.clone());
+    let shutdown = closing_streams(closing, shutdown);
     Server::builder()
         .layer(MetricsLayer(metrics.clone()))
         .add_service(tonic::service::interceptor::InterceptedService::new(

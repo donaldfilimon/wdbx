@@ -774,6 +774,57 @@
           "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 13 filtered out; finished in 0.05s"
         ]
       }
+    },
+    {
+      "id": "I10",
+      "text": "placeholder",
+      "check": "false",
+      "status": "rejected",
+      "at": "2026-11-24T12:50:48+00:00",
+      "baseline": {
+        "command": "false",
+        "exit_code": 1,
+        "at": "2026-11-24T12:50:48+00:00",
+        "tail": []
+      },
+      "note": "registered by mistake with a placeholder check ('false'); not a candidate. The real item is I11."
+    },
+    {
+      "id": "I11",
+      "text": "wdbxd shuts down on SIGTERM/Ctrl-C while a replica's WAL stream is open (graceful shutdown waited forever)",
+      "check": "cargo test -p wdbx-client --locked --test uds_roundtrip shutdown_finishes_while_a_replica_stream_is_open",
+      "status": "done",
+      "at": "2026-11-24T12:51:21+00:00",
+      "baseline": {
+        "command": "cargo test -p wdbx-client --locked --test uds_roundtrip shutdown_finishes_while_a_replica_stream_is_open",
+        "exit_code": 101,
+        "at": "2026-11-24T12:51:09+00:00",
+        "tail": [
+          "",
+          "",
+          "failures:",
+          "    shutdown_finishes_while_a_replica_stream_is_open",
+          "",
+          "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 3 filtered out; finished in 5.09s",
+          "",
+          "error: test failed, to rerun pass `-p wdbx-client --test uds_roundtrip`"
+        ]
+      },
+      "evidence": {
+        "command": "cargo test -p wdbx-client --locked --test uds_roundtrip shutdown_finishes_while_a_replica_stream_is_open",
+        "exit_code": 0,
+        "at": "2026-11-24T12:51:34+00:00",
+        "tail": [
+          "   Compiling wdbx-client v0.1.0 (/Users/donald/sources/repos/wdbx/crates/wdbx-client)",
+          "    Finished `test` profile [unoptimized + debuginfo] target(s) in 5.82s",
+          "     Running tests/uds_roundtrip.rs (target/debug/build/wdbx-client/d393894e5e620012/out/uds_roundtrip-d393894e5e620012)",
+          "",
+          "running 1 test",
+          "test shutdown_finishes_while_a_replica_stream_is_open ... ok",
+          "",
+          "test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 3 filtered out; finished in 0.06s"
+        ]
+      }
     }
   ],
   "runs": [
@@ -818,5 +869,5 @@
       ]
     }
   ],
-  "updated": "2026-11-24T12:49:02+00:00"
+  "updated": "2026-11-24T12:51:40+00:00"
 }

@@ -2,7 +2,7 @@
 
 Goal: DO EVERYTHING AND SHOW ALL (full-send on wdbx; earlier brief in this session: Finish wdbx. Continue from any existing branch and docs/STATUS.md. 1. Work out what it is and summarize it at the top of STATUS.md. 2. Get it building and tested, with a README quickstart that works. 3. Rules: own task/ branch, failing test first, full build/fmt/lint (-D warnings)/test gate before each commit, small commits, no push/force/reset/delete, tag numbers measured vs from a log. 4. Keep STATUS.md current with questions for Donald. 5. Use superpowers and Rust skills. 6. Stop and ask before architecture changes or secrets.)
 
-Created 2026-11-24T08:24:22+00:00 · updated 2026-11-24T12:49:02+00:00
+Created 2026-11-24T08:24:22+00:00 · updated 2026-11-24T12:51:40+00:00
 
 ## Requirements
 
@@ -48,6 +48,8 @@ Created 2026-11-24T08:24:22+00:00 · updated 2026-11-24T12:49:02+00:00
 - **I7** [done] A second revocation never clears 'compromised' or moves revoked_at later (`cargo test -p wdbx --locked --test key_registry a_second_revocation_never_clears`)
 - **I8** [done] Open ignores a checkpoint whose wal_head_hash does not match this store's WAL record at its seq (foreign or stale checkpoints were loaded as the store's state) (`cargo test -p wdbx --locked --test durability checkpoint_from_a_different_history`)
 - **I9** [done] Approximate search returns k live hits after the nearest blocks are deleted (returned 0 of 1 with 18 live blocks) (`cargo test -p wdbx --locked --test props approximate_search_still_returns_k_hits`)
+- **I10** [rejected] placeholder (`false`)
+- **I11** [done] wdbxd shuts down on SIGTERM/Ctrl-C while a replica's WAL stream is open (graceful shutdown waited forever) (`cargo test -p wdbx-client --locked --test uds_roundtrip shutdown_finishes_while_a_replica_stream_is_open`)
 
 ## Runs
 
