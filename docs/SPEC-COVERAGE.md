@@ -1,6 +1,6 @@
 # WDBX coverage map
 
-What is implemented, where, and which test exercises it. The CSAPS/WDBX Rev 2.0 specification text is not in this repository; this map is organised by the requirements stated in `AGENTS.md` and `README.md`, and lists what is **not** implemented. Updated at the W6 commit of `docs/plans/2026-11-23-wdbx-completion.md`.
+What is implemented, where, and which test exercises it. The CSAPS/WDBX Rev 2.0 specification text is not in this repository; this map is organised by the requirements stated in `AGENTS.md` and `README.md`, and lists what is **not** implemented. Updated at the W6 commit of `docs/plans/2026-11-23-wdbx-completion.md`. The command-line and request-size rows were added on `task/wdbx-finish` (2026-11-24).
 
 ## Durable records and provenance
 
@@ -47,6 +47,9 @@ What is implemented, where, and which test exercises it. The CSAPS/WDBX Rev 2.0 
 |---|---|---|
 | gRPC is transport only; durable bytes stay canonical CBOR | `wdbx-proto`, `wdbx-server` | RPCs carry CBOR payloads; replicas store byte-identical WAL frames (`replica.rs` tests) |
 | Unix socket owner-uid admission; loopback TCP with per-request tokens | `wdbx-server/src/lib.rs`, `ops.rs`, `wdbx/src/auth.rs` | `wdbx-client/tests/auth.rs`; `auth` unit tests |
+| Batch requests larger than 4 MiB (limit 256 MiB, `replica::MAX_MESSAGE_BYTES`) | `wdbx-server/src/lib.rs::memory_service` | `wdbx-client/tests/uds_roundtrip.rs::batch_request_over_four_mebibytes_is_accepted_over_uds` |
+| Command line on a local store: write, search, verify, rewind | `wdbx-cli/src/main.rs` | `wdbx-cli/tests/cli.rs`; `wdbx-cli/tests/readme_quickstart.rs` runs the README quickstart as written |
+| Read commands on a stopped replica's directory; writes refused | `wdbx-cli/src/main.rs::open_store`, `replica.rs::ReplicaConfig::load` | `wdbx-cli/tests/cli.rs` replica tests |
 | Metrics, health, graceful checkpoint | `wdbx-server/src/ops.rs`, `main.rs` | `tests/auth.rs`; manual SIGTERM run (W4 commit message) |
 | Single-leader read replica | `wdbx/src/replica.rs`, `Db::apply_replicated`, `wdbx_client::run_replica` | `wdbx-client/tests/replica.rs` |
 
@@ -59,4 +62,6 @@ What is implemented, where, and which test exercises it. The CSAPS/WDBX Rev 2.0 
 - **Sealing beyond `text`.** Embeddings, meta and state summaries of `Encrypted` blocks are plaintext in the WAL and checkpoints.
 - **Persistent replay cache.** Token nonces are remembered in memory; a restart inside a token's ≤ 5-minute window could accept a captured token once.
 - **Parallel HNSW build.** A 100k × 384 graph builds single-threaded (see `docs/BENCHMARKS.md`).
+- **Lenient drafts over RPC.** `PutBlock`/`PutBlocksBatch` take a complete canonical-CBOR `BlockDraft`; a draft missing a field such as `created_at_utc_ms` or `monotonic_time_range` is rejected. `wdbx put-batch` accepts the short JSON form and fills the rest.
+- **Evidence-weighted retrieval from the CLI.** `wdbx search` is exact cosine nearest-neighbour only; `retrieve` (the 8-term rerank), L2 and HNSW are reachable through the library and `wdbxd`.
 - **Offline commands against a live store.** `wdbx` CLI commands open the store and get `Locked` while `wdbxd` runs; there is no read-only shared open.

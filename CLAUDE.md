@@ -14,6 +14,7 @@ cargo test -p wdbx --locked                  # one crate
 cargo test -p wdbx --test integration --locked torn_tail   # one integration test by name filter
 cargo test -p wdbx --lib retrieval:: --locked              # unit tests in one module
 cargo test -p wdbx-client --test uds_roundtrip --locked    # server/client gRPC round trip over a Unix socket
+cargo test -p wdbx-cli --locked                            # `wdbx` binary tests, including the README quickstart
 cargo bench -p wdbx --bench search           # criterion benchmark
 cargo test -p wdbx-client --test auth --locked     # wdbxd token auth / uid filtering end to end
 cargo test -p wdbx-client --test replica --locked  # leader -> replica streaming end to end
@@ -28,7 +29,7 @@ Both binaries take `--data-dir` (env `WDBX_HOME`, default `~/Library/Application
 
 ## Architecture
 
-Workspace crates and dependency direction: `wdbx` (core library, everything real lives here) ← `wdbx-proto` (tonic/prost types, transport only) ← `wdbx-server` (`wdbxd`) and `wdbx-client`; `wdbx-cli` depends only on `wdbx` and opens the store directly.
+Workspace crates and dependency direction: `wdbx` (core library, everything real lives here) ← `wdbx-proto` (tonic/prost types, transport only) ← `wdbx-server` (`wdbxd`) and `wdbx-client`; `wdbx-cli` depends only on `wdbx` and opens the store directly. Every CLI command opens the store through `open_store` in `wdbx-cli/src/main.rs`, which opens a replica's directory read-only.
 
 **API compatibility.** `../abi` and `../abbey` depend on these crates by path. Keep changes additive: add methods (trait methods with default bodies), not fields on public structs built by literal (`DbOptions`, `WalOpenReport`, `RetrievalQuery`); add proto fields, never renumber. Post API or Cargo changes in the shared coordination LOG.
 
@@ -56,4 +57,5 @@ Workspace crates and dependency direction: `wdbx` (core library, everything real
 
 - `crates/wdbx/tests/integration.rs`: end-to-end behaviour of `Db`. It covers WAL tamper and torn-tail recovery, signature/revocation checks in `verify`, global and collection rewinds, brute-force oracle parity for search, batch-vs-single put equivalence, atomicity of failed writes, and pattern-table and causal-rerank persistence across reopen.
 - `crates/wdbx-client/tests/uds_roundtrip.rs`: starts `wdbx_server::serve_uds` in-process on a temp socket and drives it through the client.
+- `crates/wdbx-cli/tests/cli.rs`: runs the built `wdbx` binary against a temp store. `crates/wdbx-cli/tests/readme_quickstart.rs` runs the README quickstart block (between the `quickstart:begin`/`end` markers) with `sh -eu`; change the README block and that test together.
 - Some modules also have unit tests in `#[cfg(test)]` blocks.

@@ -69,7 +69,7 @@ wdbxd --data-dir ./replica --socket ./replica.sock \
       --replica-of ./store/wdbx.sock --leader-pubkey <replication_pubkey>
 ```
 
-A running `wdbxd` holds the store lock, so offline commands (`wdbx stats`, `verify`, …) on the same directory return `Locked` until it stops. Unix socket paths must stay under about 104 bytes.
+A running `wdbxd` holds the store lock, so offline commands (`wdbx stats`, `verify`, …) on the same directory return `Locked` until it stops. Once a replica is stopped, the read commands (`stats`, `verify`, `dump`, `at`, `search`) work on its directory and the write commands are refused. Unix socket paths must stay under about 104 bytes.
 
 ## Verification
 ```sh
