@@ -23,11 +23,11 @@ Five crates, about 16,600 lines of Rust including tests ● (`wc -l` over `crate
 
 - Full workspace gate passed on the tree committed as `5096fa4`: 121 tests
   passed, zero failed, and three were ignored. The release build passed.
-- The shared end-to-end harness passed all 20 Tier 1 cases and 18 Tier 2 cases
+- The shared end-to-end harness passed all 20 Tier 1 cases and all 20 Tier 2 cases
   across persistence, recovery, concurrent reads and writes, pattern tables,
   lineage, signed records, and rewinds.
 - The Tier 1 benchmark met the 50 ms p99 limit for 100,000 384-dimensional
-  vectors over eight shards. Two Tier 2 cases remain open.
+  vectors over eight shards.
 
 ## Current state (2026-11-24, handoff)
 
