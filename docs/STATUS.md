@@ -44,7 +44,7 @@ In order; details and file locations in `HANDOFF.md` ("What's left").
 
 1. All seven workflow-review defects are fixed (2026-11-24): `e5f787a`, `7914f29`, `ea7309e`, then `1d090eb` (`sample_k` capped at 4096), `1ce536b` (unique temp names), `2d9dd0c` (revoked key ends its open WAL stream), `58f48d4` (only table capacity maps to `TableCapacityExceeded`; other `ResourceExhausted` stays an I/O error). `./check.sh` rc=0 on that tree.
 2. Dependents re-gate against the final wdbx `main` (their owners).
-3. Known gate weaknesses: two wall-clock tests fail on an overloaded machine; no test shows which checkpoint `Db::open` loaded.
+3. Known gate weaknesses: two wall-clock tests fail on an overloaded machine. The checkpoint selection regression test now observes which checkpoint `Db::open` loaded and verifies WAL suffix replay.
 4. Low-value items left on purpose, and the e2e harness's contract fixes (harness owner).
 5. Optional, only when a consumer needs them: evidence-weighted `retrieve` from the CLI, a persistent token replay cache, a parallel HNSW build. TLS, failover and sealed keys on replicas change the architecture and need Donald first.
 

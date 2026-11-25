@@ -125,6 +125,8 @@ pub struct Db {
     approx: ApproxCache,
     replica: Option<[u8; 32]>,
     checkpoint_error: Mutex<Option<String>>,
+    #[cfg(test)]
+    loaded_checkpoint_seq: Option<u64>,
 }
 
 impl Db {
@@ -190,7 +192,10 @@ impl Db {
                         .find(|r| r.seq == ckpt.seq)
                         .is_some_and(|r| r.hash == ckpt.wal_head_hash))
         };
-        if let Some(ckpt) = load_latest_checkpoint_where(&ckpt_dir, matches_wal)? {
+        let checkpoint = load_latest_checkpoint_where(&ckpt_dir, matches_wal)?;
+        #[cfg(test)]
+        let loaded_checkpoint_seq = checkpoint.as_ref().map(|ckpt| ckpt.seq);
+        if let Some(ckpt) = checkpoint {
             for blk in ckpt.blocks {
                 snap.apply_put(blk)?;
             }
@@ -243,6 +248,8 @@ impl Db {
             approx: ApproxCache::default(),
             replica: None,
             checkpoint_error: Mutex::new(None),
+            #[cfg(test)]
+            loaded_checkpoint_seq,
         })
     }
 
@@ -2088,4 +2095,49 @@ pub fn current_unix_ms() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn open_loads_latest_matching_checkpoint_and_replays_wal_suffix() {
+        let dir = tempfile::tempdir().unwrap();
+        let options = || DbOptions {
+            checkpoint_interval: 0,
+            ..DbOptions::default()
+        };
+        let (checkpoint_seq, checkpoint_block, suffix_block, head) = {
+            let db = Db::open(dir.path(), options()).unwrap();
+            assert_eq!(db.loaded_checkpoint_seq, None);
+            db.put_block(BlockDraft::simple("c", "first checkpoint", 1))
+                .unwrap();
+            db.checkpoint_now().unwrap();
+
+            let checkpoint_block = db
+                .put_block(BlockDraft::simple("c", "latest checkpoint", 2))
+                .unwrap()
+                .block_id;
+            db.checkpoint_now().unwrap();
+            let checkpoint_seq = db.wal_head().0;
+            let suffix_block = db
+                .put_block(BlockDraft::simple("c", "WAL suffix", 3))
+                .unwrap()
+                .block_id;
+            (
+                checkpoint_seq,
+                checkpoint_block,
+                suffix_block,
+                db.wal_head(),
+            )
+        };
+
+        let reopened = Db::open(dir.path(), options()).unwrap();
+        assert_eq!(reopened.loaded_checkpoint_seq, Some(checkpoint_seq));
+        assert_eq!(reopened.wal_head(), head);
+        assert!(reopened.get(&checkpoint_block).is_some());
+        assert!(reopened.get(&suffix_block).is_some());
+        assert_eq!(reopened.stats().total_blocks, 3);
+    }
 }

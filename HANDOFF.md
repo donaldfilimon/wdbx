@@ -63,7 +63,7 @@ Public API changes are additive only: `wdbx::replica::ReplicaConfig::load`, `wdb
 2. **Re-gate the dependents** against wdbx `a39b360`: `../abi` (`./check.sh` there) and `../abbey`. Their owners run this, not the wdbx owner.
 3. **Known gate weaknesses** (no action taken):
    - Two tests assert wall-clock bounds (`durability::sequential_encrypted_put_scales` < 60 s, `integration::sequential_single_put_scales_without_quadratic_stall` < 10 s). They fail only when the machine is overloaded (load average 76–333 ●); alone the integration one takes 3.3–3.7 s ●.
-   - No test observes which checkpoint `Db::open` loaded, so wrongly rejecting a good checkpoint (I8) would only make open slower.
+   - Closed 2026-11-25: the `Db::open` regression test observes the selected checkpoint sequence and verifies WAL suffix replay.
 4. **Left on purpose, low value:**
    - Rewinds append before an in-memory step that can fail (needs fault injection to show).
    - No hint when a search names an unknown collection or embedder.
