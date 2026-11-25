@@ -19,6 +19,17 @@ It is not a distributed database yet: there is no failover, consensus or TLS, an
 
 Five crates, about 16,600 lines of Rust including tests ● (`wc -l` over `crates/*/{src,tests,benches}`): `wdbx` (core), `wdbx-proto` (gRPC types), `wdbx-server` (`wdbxd`), `wdbx-client`, `wdbx-cli` (`wdbx`).
 
+## Verification on 2026-11-25
+
+- Full workspace gate passed on the tree committed as `5096fa4`: 121 tests
+  passed, zero failed, and three were ignored. The release build passed.
+- The shared end-to-end harness passed 19 Tier 1 cases and 18 Tier 2 cases
+  across persistence, recovery, concurrent reads and writes, pattern tables,
+  lineage, signed records, and rewinds.
+- Remaining in that harness: the Tier 1 latency benchmark and two Tier 2
+  integrity and malformed-input cases. The latency benchmark awaits a quiet
+  host because it asserts a wall-clock percentile.
+
 ## Current state (2026-11-24, handoff)
 
 Last owner: `claude wdbx/e53d1fda` (Donald's "Finish wdbx" brief, then three full-send passes), claim released. The checkout is on local `main`; `task/wdbx-finish` points at the same commit. Nothing is pushed; there is no remote. The tree is clean.
