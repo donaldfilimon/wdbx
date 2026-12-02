@@ -375,9 +375,9 @@ impl Db {
         Ok(reg.records.len())
     }
 
-    /// Replica: verifies `frames` against the leader's attestation and the local chain, appends
-    /// them byte-identically and applies them. Rejects the whole batch, before any write, with
-    /// the offending seq. Returns the new head seq.
+    /// Verifies attested frames against local history, then appends and applies the new suffix.
+    /// A retry may include already applied frames, which must match the stored bytes exactly.
+    /// Returns the local head seq, including when all the frames were already applied.
     pub fn apply_replicated(
         &self,
         frames: &[Vec<u8>],
@@ -405,11 +405,35 @@ impl Db {
                 detail: "attested head does not match the last frame".into(),
             });
         }
-        // Apply in memory first; nothing reaches disk unless every record applies.
+        // A lost acknowledgement or a restart can deliver an already durable prefix again.
+        // WAL sequence numbers are contiguous and start at one. Comparing encoded frames
+        // includes their timestamps, which the chained hashes do not commit to.
+        let first_seq = recs[0].seq;
+        let history = first_seq
+            .checked_sub(1)
+            .and_then(|offset| usize::try_from(offset).ok())
+            .and_then(|offset| st.records.get(offset..))
+            .ok_or_else(|| WdbxError::ReplicationRejected {
+                seq: first_seq,
+                detail: "batch starts outside the local WAL or its next sequence".into(),
+            })?;
+        let overlap = history.len().min(recs.len());
+        for (stored, received) in history.iter().zip(frames) {
+            if crate::wal::encode_frame(stored)? != *received {
+                return Err(WdbxError::ReplicationRejected {
+                    seq: stored.seq,
+                    detail: "retried frame differs from the durable WAL".into(),
+                });
+            }
+        }
+        if overlap == recs.len() {
+            return Ok(st.wal.head_seq);
+        }
+        // Apply in memory first; nothing reaches disk unless every new record applies.
         let mut next = (*self.current.load_full()).clone();
         let first_new = st.records.len();
         let keys_before = st.keys.clone();
-        st.records.extend(recs);
+        st.records.extend(recs.into_iter().skip(overlap));
         let n = self.options.num_shards;
         let applied: Result<()> = {
             let WriterState { records, keys, .. } = &mut *st;

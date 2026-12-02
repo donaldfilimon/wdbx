@@ -284,6 +284,55 @@ async fn replica_converges_byte_identically_follows_the_tail_and_resumes() {
     leader.stop().await;
 }
 
+#[test]
+fn retry_after_partial_wal_recovery_appends_only_the_missing_frames() {
+    let dir = tempfile::tempdir().unwrap();
+    let leader = Db::open(dir.path().join("leader"), opts()).unwrap();
+    for i in 0..5 {
+        leader
+            .put_block(BlockDraft::simple("notes", format!("row {i}"), i))
+            .unwrap();
+    }
+    let id = ReplicationIdentity::load_or_create(leader.dir()).unwrap();
+    let frames = leader.wal_frames(1, 5, usize::MAX).unwrap();
+    let (seq, hash) = leader.wal_head();
+    let batch = id.attest(&frames, seq, hash);
+    let rdir = dir.path().join("replica");
+    let open = || Db::open_replica(&rdir, opts(), id.public_key()).unwrap();
+    {
+        let replica = open();
+        let registry = id.sign_registry(leader.key_records()).unwrap();
+        replica.install_leader_registry(&registry).unwrap();
+        assert_eq!(replica.apply_replicated(&frames, &batch).unwrap(), 5);
+    }
+
+    // Recreate a terminal segment with two complete frames and half of the third.
+    let segments = wdbx::wal::list_segments(&rdir.join("wal")).unwrap();
+    assert_eq!(segments.len(), 1);
+    let tail = frames[2].len() / 2;
+    std::fs::OpenOptions::new()
+        .write(true)
+        .open(&segments[0].1)
+        .unwrap()
+        .set_len((frames[0].len() + frames[1].len() + tail) as u64)
+        .unwrap();
+    let replica = open();
+    assert_eq!(replica.open_report().truncated_tail_bytes, tail as u64);
+    assert_eq!(replica.wal_head().0, 2);
+    assert_eq!(replica.apply_replicated(&frames, &batch).unwrap(), 5);
+    assert_same_state(&leader, &replica);
+    let expected_wal = wal_bytes(leader.dir());
+    assert_eq!(wal_bytes(&rdir), expected_wal);
+
+    // A lost acknowledgement and a delayed older batch both report the current head.
+    assert_eq!(replica.apply_replicated(&frames, &batch).unwrap(), 5);
+    let older = id.attest(&frames[1..3], 3, leader.wal_hash_at(3).unwrap());
+    assert_eq!(replica.apply_replicated(&frames[1..3], &older).unwrap(), 5);
+    assert_eq!(wal_bytes(&rdir), expected_wal);
+    drop(replica);
+    assert_same_state(&leader, &open());
+}
+
 #[tokio::test]
 async fn tampered_reordered_or_foreign_batches_are_rejected_at_their_seq() {
     let dir = tempfile::tempdir().unwrap();
@@ -350,6 +399,14 @@ async fn tampered_reordered_or_foreign_batches_are_rejected_at_their_seq() {
     // The genuine batch applies.
     assert_eq!(replica.apply_replicated(&frames, &genuine).unwrap(), 5);
     assert_eq!(replica.stats().wal_head_hash, leader.stats().wal_head_hash);
+
+    // Even a signed retry with the same chained head must reproduce the stored timestamps.
+    let recorded = wal_bytes(replica.dir());
+    assert!(matches!(
+        replica.apply_replicated(&retimed, &attest(&retimed, &id)),
+        Err(WdbxError::ReplicationRejected { seq: 2, .. })
+    ));
+    assert_eq!(wal_bytes(replica.dir()), recorded);
 }
 
 #[tokio::test]

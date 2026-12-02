@@ -128,24 +128,29 @@ impl KeyRegistry {
 
     pub fn load_or_create(path: &Path, _now_ms: i64) -> Result<Self> {
         if path.exists() {
-            crate::fsutil::ensure_private(path)?;
-            let bytes = fs::read(path)?;
-            let persisted: PersistedKeyStore = from_canonical_bytes(&bytes)?;
-            let active = NodeSigner::from_secret(persisted.active_secret);
-            if active.key_id != persisted.active_key_id {
-                return Err(WdbxError::KeyError(
-                    "active key_id mismatch in key store".into(),
-                ));
-            }
-            Ok(Self {
-                active,
-                records: persisted.keys,
-            })
+            Self::load_existing(path)
         } else {
             let reg = Self::in_memory_ephemeral();
             reg.save(path)?;
             Ok(reg)
         }
+    }
+
+    /// Load a private key store already on disk without creating or modifying it.
+    pub fn load_existing(path: &Path) -> Result<Self> {
+        crate::fsutil::ensure_private(path)?;
+        let bytes = fs::read(path)?;
+        let persisted: PersistedKeyStore = from_canonical_bytes(&bytes)?;
+        let active = NodeSigner::from_secret(persisted.active_secret);
+        if active.key_id != persisted.active_key_id {
+            return Err(WdbxError::KeyError(
+                "active key_id mismatch in key store".into(),
+            ));
+        }
+        Ok(Self {
+            active,
+            records: persisted.keys,
+        })
     }
 
     pub fn save(&self, path: &Path) -> Result<()> {
