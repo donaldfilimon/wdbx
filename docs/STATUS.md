@@ -2,7 +2,7 @@
 
 ## Main integration on 2026-12-01
 
-Source `6fc9031` adds byte-identical overlap handling for replica retries and read-only key registry loading for ABI audit verification. `./check.sh` passed. The locked release-only run passed recall, encrypted batch timing, and WAL tail recovery. See the integration plan for the remaining same-handle I/O recovery work.
+Source `6fc9031` adds byte-identical overlap handling for replica retries and read-only key registry loading for ABI audit verification. Source `da3f727` fences further writes and flushes after an ambiguous WAL I/O failure until the database is reopened. The pinned gate and all three locked release-only tests passed at `da3f727`. The optional quorum overlay still needs review and rebasing before integration.
 
 [Integration plan](plans/2026-12-01-main-integration.md)
 

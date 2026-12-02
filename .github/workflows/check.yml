@@ -1,0 +1,27 @@
+name: WDBX release candidate gate
+
+on:
+  push:
+    branches: [candidate/wdbx-rev2]
+  pull_request:
+    branches: [candidate/wdbx-rev2]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Check out WDBX
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y protobuf-compiler
+          rustup toolchain install 1.100.0 --profile minimal --component rustfmt --component clippy
+      - name: Run the workspace gate
+        run: ./check.sh

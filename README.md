@@ -4,11 +4,19 @@ Open-source (`MIT OR Apache-2.0`) provenance-aware episodic memory and sharded v
 
 ## Quickstart
 
-Build the two binaries. You need Rust 1.100 (picked up from `rust-toolchain.toml`) and `protoc` on your `PATH`.
+The Rev 2.0 source is prepared for the `candidate/wdbx-rev2` branch. Once that branch is published, clone it directly. If you already have the source, run the build from the checkout root.
 
 ```sh
-cargo build --release --locked
+git clone --branch candidate/wdbx-rev2 https://github.com/donaldfilimon/wdbx.git
+cd wdbx
+```
+
+Install `rustup` and Protocol Buffers (`protobuf-compiler` on Ubuntu or `protobuf` on macOS). The checkout pins Rust `1.100.0` in `rust-toolchain.toml`. Build both binaries and move to a fresh directory for the example store.
+
+```sh
+cargo build --workspace --release --locked
 export PATH="$PWD/target/release:$PATH"
+cd "$(mktemp -d)"
 ```
 
 Then write, search, verify and rewind a store in `./store`. `crates/wdbx-cli/tests/readme_quickstart.rs` runs this block as written on every `./check.sh`.
@@ -74,7 +82,9 @@ A running `wdbxd` holds the store lock, so offline commands (`wdbx stats`, `veri
 ## Verification
 ```sh
 ./check.sh
-cargo test --workspace --release -- --ignored   # power-loss sweep, 10k x 384 HNSW recall
+cargo test --workspace --release --locked -- --ignored
 ```
+
+The second command runs the WAL tail recovery, HNSW recall, and encrypted batch timing tests.
 
 Observed benchmark numbers: `docs/BENCHMARKS.md`. Coverage and known gaps: `docs/SPEC-COVERAGE.md`. Current status and next steps: `docs/STATUS.md`.
