@@ -11,7 +11,7 @@ git clone --branch candidate/wdbx-rev2 https://github.com/donaldfilimon/wdbx.git
 cd wdbx
 ```
 
-Install `rustup` and Protocol Buffers (`protobuf-compiler` on Ubuntu or `protobuf` on macOS). The checkout pins Rust `1.100.0` in `rust-toolchain.toml`. Build both binaries and move to a fresh directory for the example store.
+Install `rustup` and Protocol Buffers (`protobuf-compiler` on Ubuntu or `protobuf` on macOS). Put the rustup shims ahead of any system Rust on your `PATH` so the checkout picks up Rust `1.100.0` from `rust-toolchain.toml`. Build both binaries and move to a fresh directory for the example store.
 
 ```sh
 cargo build --workspace --release --locked

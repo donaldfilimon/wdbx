@@ -23,5 +23,6 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y protobuf-compiler
           rustup toolchain install 1.100.0 --profile minimal --component rustfmt --component clippy
+          dirname "$(rustup which --toolchain 1.100.0 cargo)" >> "$GITHUB_PATH"
       - name: Run the workspace gate
         run: ./check.sh
