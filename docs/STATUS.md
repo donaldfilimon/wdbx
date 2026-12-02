@@ -1,5 +1,11 @@
 # WDBX status
 
+## Main integration on 2026-12-01
+
+Source `6fc9031` adds byte-identical overlap handling for replica retries and read-only key registry loading for ABI audit verification. `./check.sh` passed. The locked release-only run passed recall, encrypted batch timing, and WAL tail recovery. See the integration plan for the remaining same-handle I/O recovery work.
+
+[Integration plan](plans/2026-12-01-main-integration.md)
+
 Kept current by the session that owns the repository. The coordinator reads this file for `~/sources/WORK-BOARD.md`. For picking the work up, start with `HANDOFF.md` at the repo root: commits, measured results, the ordered list of what is left, resume commands and open questions.
 
 Numbers are tagged: ● measured by the session that wrote the line, on this machine, at the commit named; ◆ copied from a log, commit message or generated document.
@@ -29,6 +35,20 @@ Five crates, about 16,600 lines of Rust including tests ● (`wc -l` over `crate
 - The Tier 1 benchmark met the 50 ms p99 limit for 100,000 384-dimensional
   vectors over eight shards.
 
+### Ignored release tests on 2026-11-25
+
+The separate offline, locked release run at `be7db20` finished in 75.43 seconds,
+including compilation, with three passes, zero failures, and zero ignored.
+The run used Rust 1.100.0 and one test thread. The before and after input manifests match
+byte for byte, and the source has no code differences from the gated `5096fa4`
+tree. [Receipt](../../../scratch/wdbx-ignored-release-_pv1203b/result.json) · [Cargo log](../../../scratch/wdbx-ignored-release-_pv1203b/cargo.log) · [Inputs before](../../../scratch/wdbx-ignored-release-_pv1203b/inputs-before.json) · [Inputs after](../../../scratch/wdbx-ignored-release-_pv1203b/inputs-after.json)
+
+| Test | Purpose | Time |
+|---|---|---:|
+| HNSW recall | Requires cosine recall@10 of at least 0.95 on 10,000 vectors with 384 dimensions and 100 queries. | 3.84 s |
+| Encrypted batch timing | Successfully imports 200 encrypted blocks under both tested fsync policies. The batch writes took 61.00 ms with `Always` and 54.95 ms with `Never`. | 0.21 s |
+| WAL tail recovery | Cuts the test WAL at every byte in a tail window of up to 2,800 bytes, then checks recovered state and integrity at each cut. | 25.68 s |
+
 ## Current state (2026-11-24, handoff)
 
 Last owner: `claude wdbx/e53d1fda` (Donald's "Finish wdbx" brief, then three full-send passes), claim released. The checkout is on local `main`; `task/wdbx-finish` points at the same commit. Nothing is pushed; there is no remote. The tree is clean.
@@ -41,7 +61,7 @@ It builds, the gate passes, and the README quickstart runs as written.
 - **README quickstart** runs on every gate (`crates/wdbx-cli/tests/readme_quickstart.rs`) ●. The `wdbxd` binary is tested by `crates/wdbx-server/tests/wdbxd.rs` ●.
 - **Benchmarks** (`docs/BENCHMARKS.md`, at `9b3163a`, load average 5–6 ●): 100,000 × 384 exact search 233 QPS (1 shard) to 508 QPS (10 shards), HNSW `ef=64` 2,125 QPS at recall@10 0.946, poison bench 0 invalid blocks accepted.
 - **API**: additive only — `ReplicaConfig::load`, `Db::last_checkpoint_error`, `checkpoint::load_latest_checkpoint_where`. No dependency or `Cargo.lock` change.
-- **Dependents**: `../abi` reported green against wdbx `ed9a6a3` ◆; not yet re-run against the final `main`.
+- **Dependents**: As of November 24, `../abi` had reported green against WDBX `ed9a6a3` ◆. The [handoff](../HANDOFF.md#verification-on-2026-11-25) records the November 25 ABI and Abbey source pins.
 
 The full commit list with one line each is in `HANDOFF.md` ("Commits, in order"). In short:
 - `f18972e`..`441f09f`: the brief and three audit rounds (search command, quickstart, 256 MiB requests, CLI hardening, daemon test).
@@ -53,7 +73,7 @@ The full commit list with one line each is in `HANDOFF.md` ("Commits, in order")
 In order; details and file locations in `HANDOFF.md` ("What's left").
 
 1. All seven workflow-review defects are fixed (2026-11-24): `e5f787a`, `7914f29`, `ea7309e`, then `1d090eb` (`sample_k` capped at 4096), `1ce536b` (unique temp names), `2d9dd0c` (revoked key ends its open WAL stream), `58f48d4` (only table capacity maps to `TableCapacityExceeded`; other `ResourceExhausted` stays an I/O error). `./check.sh` rc=0 on that tree.
-2. Dependents re-gate against the final wdbx `main` (their owners).
+2. ABI and Abbey owners re-gate against any changed WDBX source selected for release. The latest live T3-25 passed independent WDBX Health and Abbey status before failing at the missing aggregate `abbey doctor` command. [T3-25 live receipt](../../../scratch/crossrepo-t3-live-fixed-s6v9q6z8/result.json)
 3. Known gate weaknesses: two wall-clock tests fail on an overloaded machine. The checkpoint selection regression test now observes which checkpoint `Db::open` loaded and verifies WAL suffix replay.
 4. Low-value items left on purpose, and the e2e harness's contract fixes (harness owner).
 5. Optional, only when a consumer needs them: evidence-weighted `retrieve` from the CLI, a persistent token replay cache, a parallel HNSW build. TLS, failover and sealed keys on replicas change the architecture and need Donald first.

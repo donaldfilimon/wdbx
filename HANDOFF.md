@@ -1,18 +1,31 @@
 # WDBX handoff
 
-Written 2026-11-24 by `claude wdbx/e53d1fda` for the next owner. `docs/STATUS.md` has the longer story; this file is what you need to pick the work up.
+## Main integration on 2026-12-01
+
+Source `6fc9031` adds byte-identical overlap handling for replica retries and read-only key registry loading for ABI audit verification. `./check.sh` passed. The locked release-only run passed recall, encrypted batch timing, and WAL tail recovery. See the integration plan for the remaining same-handle I/O recovery work.
+
+[Integration plan](docs/plans/2026-12-01-main-integration.md)
+
+Written 2026-11-24 by `claude wdbx/e53d1fda` for the next owner. Updated 2026-11-25 with the latest verification. See [project status](docs/STATUS.md) for the full record.
 
 Numbers are tagged: ● measured by this session on this machine at the commit named; ◆ copied from a log, commit message or generated document.
 
 ## State in one paragraph
 
-WDBX builds, its full gate passes, and the README quickstart runs as written. All work is on local `main` (the checkout is on `main`; `task/wdbx-finish` points at the same commit). Nothing is pushed and the repository has no remote. The tree is clean. Every requirement in the full-send ledger (`.full-send/LEDGER.md`, R1–R19) is done and every improvement there is done except I10, a placeholder registered by mistake and marked rejected.
+WDBX builds, its full gate passes, and the README quickstart runs as written. Local `main` is at `be7db20` as of November 25. Its source matches the tree gated at `5096fa4`. The repository has no remote. Every requirement in the full-send ledger (`.full-send/LEDGER.md`, R1–R19) is done and every improvement there is done except I10, a placeholder registered by mistake and marked rejected.
+
+### Verification on 2026-11-25
+
+- The full workspace gate at `5096fa4` recorded 121 passing tests, zero failures, and three ignored tests. The release build passed. [Workspace gate](../../scratch/wdbx-checkpoint-gate-20261125.log)
+- A separate offline, locked release run at `be7db20` passed all three tests the workspace gate ignored. It covered HNSW recall, encrypted batch timing, and recovery after WAL tail truncation. Cargo exited 0 in 75.43 seconds. The before and after input manifests match byte for byte, and the source matches `5096fa4`. [Release test results](docs/STATUS.md#ignored-release-tests-on-2026-11-25) · [Receipt](../../scratch/wdbx-ignored-release-_pv1203b/result.json)
+- The November 25 per-case receipts show 20 of 20 checks passed in each of Tier 1 and Tier 2 across separate runs. The final two Tier 2 receipts cover WAL tampering and malformed CBOR over gRPC. The benchmark met the 50 ms p99 limit on 100,000 384-dimensional vectors across eight shards. [Tier results](docs/STATUS.md#verification-on-2026-11-25) · [WAL tampering receipt](../../scratch/wdbx-tier2-receipts-6vfl_moo/T2-F04-01.json) · [Malformed CBOR receipt](../../scratch/wdbx-tier2-receipts-6vfl_moo/T2-F04-05.json) · [Latency receipt](../../scratch/wdbx-e2e-latency-20261125.log)
+- ABI's full gate passed at `94ababc` against the WDBX source committed as `5096fa4`. Abbey's staged worktree checks record the same WDBX source alongside ABI `475364e`. [ABI gate](../../scratch/abi-gate-20261125.log) · [Abbey verification](../abbey/docs/STATUS.md#head-and-gate)
 
 ## What's done
 
-Starting point: `main` at `ae8c170` (W1–W6 of `docs/plans/2026-11-23-wdbx-completion.md`, by the previous owner). This handoff covers the 30 commits `ae8c170..a39b360` plus the commit that adds this file.
+The November 24 handoff started from `main` at `ae8c170` (W1–W6 of `docs/plans/2026-11-23-wdbx-completion.md`) and covered the 30 commits `ae8c170..a39b360` plus the original handoff commit.
 
-### Measured results
+### Measured results on 2026-11-24
 
 | Check | Result | Where |
 |---|---|---|
@@ -55,12 +68,12 @@ Starting point: `main` at `ae8c170` (W1–W6 of `docs/plans/2026-11-23-wdbx-comp
 | `afae932` | The SIGTERM smoke test waits for the socket to become 0600 instead of racing the chmod (it failed 1 run in 4 ●) |
 | `a371096`, `a39b360` | Docs; run record |
 
-Public API changes are additive only: `wdbx::replica::ReplicaConfig::load`, `wdbx::Db::last_checkpoint_error`, `wdbx::checkpoint::load_latest_checkpoint_where`. No dependency or `Cargo.lock` change. `../abi` reported its gate green against wdbx `main` at `ed9a6a3` ◆ (its LOG line); it has not re-run against `a39b360`.
+The November 24 pass added three public APIs: `wdbx::replica::ReplicaConfig::load`, `wdbx::Db::last_checkpoint_error`, and `wdbx::checkpoint::load_latest_checkpoint_where`. It made no dependency or `Cargo.lock` change. At that point ABI had reported its gate green against WDBX `ed9a6a3` ◆.
 
 ## What's left, in order
 
 1. **All seven review defects are fixed** by `claude rsi/0fd756eb` on 2026-11-24: `e5f787a`, `7914f29`, `ea7309e`, `1d090eb` (sample_k cap 4096, InvalidArgument over it), `1ce536b` (per-writer unique `.tmp` names), `2d9dd0c` (revoked key ends its open `StreamWal` with UNAUTHENTICATED), `58f48d4` (server now sends `table_capacity:<table>:<cap>`; the client maps only that to `TableCapacityExceeded`, other `ResourceExhausted` becomes an I/O error). Each has a fail-first test; `./check.sh` rc=0 on the tree. Note: a client built against the old server format will see capacity errors as I/O errors until upgraded.
-2. **Re-gate the dependents** against wdbx `a39b360`: `../abi` (`./check.sh` there) and `../abbey`. Their owners run this, not the wdbx owner.
+2. **Re-gate consumers when source changes.** The release test run at `be7db20` closes the three ignored cases for this source. ABI and Abbey owners rerun their respective gates against any changed WDBX source selected for release. The combined T3-25 interface check remains open.
 3. **Known gate weaknesses** (no action taken):
    - Two tests assert wall-clock bounds (`durability::sequential_encrypted_put_scales` < 60 s, `integration::sequential_single_put_scales_without_quadratic_stall` < 10 s). They fail only when the machine is overloaded (load average 76–333 ●); alone the integration one takes 3.3–3.7 s ●.
    - Closed 2026-11-25: the `Db::open` regression test observes the selected checkpoint sequence and verifies WAL suffix replay.
@@ -69,7 +82,7 @@ Public API changes are additive only: `wdbx::replica::ReplicaConfig::load`, `wdb
    - No hint when a search names an unknown collection or embedder.
    - A collection rewind on an unknown collection is a no-op that still appends a record.
    - The benchmark report's commit and CPU fields are empty outside a git checkout or off macOS.
-5. **Cross-repo e2e harness** (`~/sources/repos/.work/e2e-suite`, owned by `antigravity abbey-v1/e94eb9e3`): its five remaining wdbx failures send `BlockDraft`s without required fields or expect TCP `Health` without a token. That is a harness fix, unless Donald wants lenient drafts (question 3 below).
+5. **Cross-repo E2E harness.** The November 24 handoff recorded five WDBX failures involving incomplete `BlockDraft`s or unauthenticated TCP `Health`. The November 25 Tier 1 and Tier 2 runs supersede those results. In the latest live T3-25 run, independent WDBX Health and Abbey status both passed. The case failed at the missing aggregate `abbey doctor` command. [T3-25 live receipt](../../scratch/crossrepo-t3-live-fixed-s6v9q6z8/result.json)
 
 ## Resume commands
 
@@ -123,8 +136,8 @@ Question: which repository and SPEC.md did you mean? If you do want an FFI crate
 
 
 1. **`target/` (5.1 GiB).** May it be deleted? Nothing in it is needed; the next build starts cold.
-2. **`task/wdbx-finish` branch.** It points at `main`. May it be deleted? Your single-`main` policy suggests yes. Deleting a branch needs your go.
-3. **Lenient drafts?** Should `BlockDraft` fields such as `created_at_utc_ms` and `monotonic_time_range` get defaults, so the e2e harness's short drafts are accepted? It is an additive change, but it changes the canonical draft contract. The default answer is no: fix the harness.
+2. **`task/wdbx-finish` branch.** The branch points at `8ac1e9e`. May it be deleted?
+3. **Canonical draft contract.** The November 24 handoff asked about defaulting `created_at_utc_ms` and `monotonic_time_range` to accommodate short harness drafts. The passing November 25 runs use the existing draft and authentication contracts.
 4. **Merge to `main`.** It was done locally under "/full-send DO EVERYTHING". If you wanted it kept separate, `git branch -f main ae8c170` (run while on another branch) restores the old `main` with nothing lost.
 5. **Remote.** There is no remote. Creating one (private) and pushing needs your go.
 6. **Architecture items.** TLS, failover/consensus and shipping sealed-text keys to replicas are not built (`docs/SPEC-COVERAGE.md`). Each needs your decision before anyone starts.
