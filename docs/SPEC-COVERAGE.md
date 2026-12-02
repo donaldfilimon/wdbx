@@ -20,8 +20,11 @@ What is implemented, where, and which test exercises it. The CSAPS/WDBX Rev 2.0 
 | Hash-chained, CRC-checked segmented WAL; torn-tail recovery | `wal.rs` | `tests/props.rs::torn_tail_recovers_to_a_verified_prefix`; ignored `power_loss_sweep_every_byte_of_the_tail` |
 | Reopen reproduces state; `at(seq)` equals the live state at seq | `mvcc.rs` | `tests/props.rs::reopen_reproduces_the_exact_state`, `historical_snapshots_match_what_was_live_at_that_seq` |
 | Append-only rewinds (global, collection) | `mvcc.rs::rewind_to`, `rewind_collection` | `tests/integration.rs::collection_scoped_rewind_preserves_audit_collection`; props |
-| Atomic writes (failed batch leaves WAL and snapshot unchanged) | `mvcc.rs` | `tests/integration.rs::failed_put_block_and_batch_validation_leave_wal_and_snapshot_atomic`; `tests/durability.rs::mixed_dimension_batch_is_rejected_…` |
+| Atomic batch validation (invalid input leaves WAL and snapshot unchanged) | `mvcc.rs` | `tests/integration.rs::failed_put_block_and_batch_validation_leave_wal_and_snapshot_atomic`; `tests/durability.rs::mixed_dimension_batch_is_rejected_…` |
 | Durable metadata (atomic + fsynced keys, blobs, DEKs) | `fsutil.rs` | `tests/durability.rs` permissions and reopen tests |
+
+An I/O error during a WAL append or segment roll can leave a durable prefix.
+The open writer then refuses further WAL writes until reopen verifies and recovers the prefix.
 
 ## Retention and erasure
 

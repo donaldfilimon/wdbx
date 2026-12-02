@@ -45,6 +45,7 @@ pub struct WalWriter {
     segment_max_bytes: u64,
     fsync_policy: FsyncPolicy,
     last_fsync: Instant,
+    write_uncertain: bool,
     pub head_seq: u64,
     pub head_hash: [u8; 32],
 }
@@ -200,6 +201,7 @@ impl WalWriter {
             segment_max_bytes: DEFAULT_SEGMENT_MAX_BYTES,
             fsync_policy,
             last_fsync: Instant::now(),
+            write_uncertain: false,
             head_seq,
             head_hash: prev_hash,
         };
@@ -217,11 +219,6 @@ impl WalWriter {
         let hash = WalRecord::compute_hash(&prev_hash, next_seq, kind, &payload_bytes);
 
         let record_len = HEADER_LEN + payload_bytes.len();
-        if self.current_size > 0 && self.current_size + (record_len as u64) > self.segment_max_bytes
-        {
-            self.roll_segment()?;
-        }
-
         let mut buf = Vec::with_capacity(record_len);
         let len_u32 = u32::try_from(payload_bytes.len())
             .map_err(|_| WdbxError::InvalidArgument("WAL payload exceeds u32::MAX".into()))?;
@@ -237,12 +234,18 @@ impl WalWriter {
         let crc = compute_crc(&buf[8..]);
         buf[4..8].copy_from_slice(&crc.to_le_bytes());
 
+        self.begin_write()?;
+        if self.current_size > 0 && self.current_size + (record_len as u64) > self.segment_max_bytes
+        {
+            self.roll_segment()?;
+        }
         self.current_file.write_all(&buf)?;
         self.current_size += buf.len() as u64;
         self.maybe_sync()?;
 
         self.head_seq = next_seq;
         self.head_hash = hash;
+        self.write_uncertain = false;
 
         Ok(WalRecord {
             seq: next_seq,
@@ -267,6 +270,15 @@ impl WalWriter {
         let mut seg_buf = Vec::with_capacity(entries.len().min(1024) * 256);
         let mut records = Vec::with_capacity(entries.len());
 
+        if entries
+            .iter()
+            .any(|(_, _, payload)| u32::try_from(payload.len()).is_err())
+        {
+            return Err(WdbxError::InvalidArgument(
+                "WAL payload exceeds u32::MAX".into(),
+            ));
+        }
+        self.begin_write()?;
         for (ts_ms, kind, payload_bytes) in entries {
             seq += 1;
             let hash = WalRecord::compute_hash(&prev_hash, seq, kind, &payload_bytes);
@@ -310,6 +322,7 @@ impl WalWriter {
         self.maybe_sync()?;
         self.head_seq = seq;
         self.head_hash = prev_hash;
+        self.write_uncertain = false;
         Ok(records)
     }
 
@@ -320,6 +333,11 @@ impl WalWriter {
         let mut seq = self.head_seq;
         let mut prev = self.head_hash;
         for r in recs {
+            if u32::try_from(r.payload_bytes.len()).is_err() {
+                return Err(WdbxError::InvalidArgument(
+                    "WAL payload exceeds u32::MAX".into(),
+                ));
+            }
             if r.seq != seq + 1 {
                 return Err(WdbxError::WalCorrupt {
                     offset: 0,
@@ -345,6 +363,7 @@ impl WalWriter {
             seq = r.seq;
             prev = r.hash;
         }
+        self.begin_write()?;
         let mut seg_buf = Vec::new();
         let mut cur_size = self.current_size;
         for r in recs {
@@ -377,13 +396,29 @@ impl WalWriter {
         self.last_fsync = Instant::now();
         self.head_seq = seq;
         self.head_hash = prev;
+        self.write_uncertain = false;
         Ok(())
     }
 
     pub fn flush(&mut self) -> Result<()> {
+        self.begin_write()?;
         self.current_file.flush()?;
         self.current_file.sync_data()?;
         self.last_fsync = Instant::now();
+        self.write_uncertain = false;
+        Ok(())
+    }
+
+    // An interrupted write may leave a valid prefix on disk ahead of the in-memory
+    // head. Only reopening can recover it without risking duplicate sequences.
+    fn begin_write(&mut self) -> Result<()> {
+        if self.write_uncertain {
+            return Err(std::io::Error::other(
+                "WAL write outcome is uncertain; reopen the database",
+            )
+            .into());
+        }
+        self.write_uncertain = true;
         Ok(())
     }
 
@@ -633,4 +668,50 @@ pub fn list_segments(dir: &Path) -> Result<Vec<(u32, PathBuf)>> {
 
 fn segment_path(dir: &Path, idx: u32) -> PathBuf {
     dir.join(format!("wal-{idx:06}.log"))
+}
+
+#[cfg(test)]
+mod write_recovery_tests {
+    use super::*;
+
+    #[test]
+    fn failed_replicated_roll_fences_writes_until_reopen() {
+        let leader_dir = tempfile::tempdir().unwrap();
+        let replica_dir = tempfile::tempdir().unwrap();
+        let (mut leader, _, _) = WalWriter::open(leader_dir.path(), FsyncPolicy::Always).unwrap();
+        let (mut replica, _, _) = WalWriter::open(replica_dir.path(), FsyncPolicy::Always).unwrap();
+        let records = leader
+            .append_batch(vec![
+                (1, WalKind::PutBlock, vec![1]),
+                (2, WalKind::PutBlock, vec![2]),
+            ])
+            .unwrap();
+        replica.segment_max_bytes = (HEADER_LEN + 1) as u64;
+        let obstruction = segment_path(replica_dir.path(), 2);
+        fs::create_dir(&obstruction).unwrap();
+        assert!(replica.append_raw_batch(&records).is_err());
+        assert_eq!(replica.head_seq, 0);
+        let prefix = fs::read(segment_path(replica_dir.path(), 1)).unwrap();
+        assert_eq!(prefix, encode_frame(&records[0]).unwrap());
+        assert!(
+            replica
+                .append_raw_batch(&records)
+                .unwrap_err()
+                .to_string()
+                .contains("reopen")
+        );
+        assert!(replica.flush().is_err());
+        assert_eq!(
+            fs::read(segment_path(replica_dir.path(), 1)).unwrap(),
+            prefix
+        );
+        drop(replica);
+        fs::remove_dir(obstruction).unwrap();
+        let (mut reopened, recovered, _) =
+            WalWriter::open(replica_dir.path(), FsyncPolicy::Always).unwrap();
+        assert_eq!(recovered.len(), 1);
+        reopened.append_raw_batch(&records[1..]).unwrap();
+        assert_eq!(reopened.head_seq, 2);
+        assert_eq!(reopened.head_hash, leader.head_hash);
+    }
 }
