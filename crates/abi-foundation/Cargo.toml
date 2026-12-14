@@ -31,7 +31,7 @@ secret-service = { git = "https://github.com/hwchen/secret-service-rs.git", rev 
 # Owner-only DACL on the credential file, replacing the hand-written advapi32
 # externs in credentials_file.zig. See src/credentials/windows_acl.rs.
 [target.'cfg(windows)'.dependencies.windows-sys]
-version = "0.61"
+version = "0.101"
 features = [
     "Win32_Foundation",
     "Win32_Security",
