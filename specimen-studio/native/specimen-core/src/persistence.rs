@@ -290,6 +290,49 @@ impl Store {
         next.specimen = specimen;
         self.commit(expected, next)
     }
+    /// Start over with a different specimen, keeping the network. Unlike an
+    /// edit this may leave mutation records behind, so the previous snapshot
+    /// is saved as a recovery copy first.
+    pub fn replace(&mut self, expected: u64, specimen: Value) -> Result<Snapshot> {
+        engine::validate(&specimen)?;
+        if self.snapshot.revision != expected {
+            return Err(error(
+                "StaleRevision",
+                "Workspace changed; refresh before retrying",
+            ));
+        }
+        self.keep_recovery_copy()?;
+        let mut next = self.snapshot.clone();
+        let kept = |node: &Value| {
+            engine::rows(&specimen, "nodes")
+                .iter()
+                .any(|n| n["ref"] == *node)
+        };
+        if self.canonical.is_none() {
+            for n in engine::rows(&self.snapshot.specimen, "nodes") {
+                if !kept(&n["ref"]) {
+                    next.tombstones
+                        .push(json!({"node":n,"deletedAt":crate::now()}));
+                }
+            }
+        }
+        next.visuals.retain(|v| kept(&v["nodeRef"]));
+        next.specimen = specimen;
+        self.commit(expected, next)
+    }
+    fn keep_recovery_copy(&self) -> Result<()> {
+        self.ensure_writable()?;
+        if self.snapshot.revision == 0 {
+            return Ok(());
+        }
+        let directory = self.root.join("recovery");
+        fs::create_dir_all(&directory)?;
+        fs::write(
+            directory.join(format!("{}-previous.json", crate::uid())),
+            serde_json::to_vec(&self.snapshot)?,
+        )?;
+        Ok(())
+    }
     /// Reclaim expired unreferenced assets only when no recovery snapshot needs them.
     pub fn cleanup(&self, cancel: &std::sync::atomic::AtomicBool) -> Result<usize> {
         self.ensure_writable()?;
@@ -417,14 +460,16 @@ impl Store {
         result
     }
     pub fn import(&mut self, path: &Path, expected: u64) -> Result<Snapshot> {
+        if fs::metadata(path)?.len() > 512 * 1024 * 1024 {
+            return Err(error("BudgetExceeded", "Save file exceeds 512 MiB"));
+        }
+        self.import_bytes(fs::read(path)?, expected)
+    }
+    pub fn import_bytes(&mut self, bytes: Vec<u8>, expected: u64) -> Result<Snapshot> {
         self.ensure_writable()?;
         if expected != self.snapshot.revision {
             return Err(error("StaleRevision", "Workspace changed during import"));
         }
-        if fs::metadata(path)?.len() > 512 * 1024 * 1024 {
-            return Err(error("BudgetExceeded", "Save file exceeds 512 MiB"));
-        }
-        let bytes = fs::read(path)?;
         let mut assets = BTreeMap::new();
         let mut next = if bytes.starts_with(b"PK") {
             let mut zip = zip::ZipArchive::new(std::io::Cursor::new(&bytes))
@@ -501,14 +546,7 @@ impl Store {
                 .join(format!("{}-import.bin", crate::uid())),
             &bytes,
         )?;
-        if self.snapshot.revision > 0 {
-            fs::write(
-                self.root
-                    .join("recovery")
-                    .join(format!("{}-previous.json", crate::uid())),
-                serde_json::to_vec(&self.snapshot)?,
-            )?;
-        }
+        self.keep_recovery_copy()?;
         for data in assets.values() {
             self.put_asset(data)?;
         }

@@ -10,6 +10,8 @@ use std::{
 #[derive(Default)]
 pub struct Scheduler {
     jobs: Mutex<BTreeMap<String, Arc<AtomicBool>>>,
+    /// Cancels that arrived before their job began, newest last.
+    early_cancels: Mutex<Vec<String>>,
     leases: Mutex<BTreeSet<String>>,
     state_queue: Mutex<StateQueue>,
     changed: Condvar,
@@ -71,6 +73,12 @@ impl Scheduler {
             .jobs
             .lock()
             .map_err(|_| error("Scheduler", "Job registry unavailable"))?;
+        let mut early = self.early_cancels.lock().unwrap();
+        if let Some(at) = early.iter().position(|e| *e == id) {
+            early.remove(at);
+            return Err(error("Cancelled", "Job cancelled"));
+        }
+        drop(early);
         if jobs.contains_key(&id) || jobs.len() >= 8 {
             return Err(error(
                 "Busy",
@@ -129,8 +137,15 @@ impl Scheduler {
         self.jobs.lock().unwrap().keys().cloned().collect()
     }
     pub fn cancel(&self, id: &str) {
-        if let Some(flag) = self.jobs.lock().unwrap().get(id) {
+        let jobs = self.jobs.lock().unwrap();
+        if let Some(flag) = jobs.get(id) {
             flag.store(true, Ordering::Relaxed);
+        } else {
+            let mut early = self.early_cancels.lock().unwrap();
+            if early.len() >= 64 {
+                early.remove(0);
+            }
+            early.push(id.to_owned());
         }
     }
     pub fn cancel_all(&self) {
@@ -379,6 +394,16 @@ mod tests {
                 .begin_state("next".into(), None, 1, Priority::Residual)
                 .is_ok()
         );
+    }
+    #[test]
+    fn a_cancel_that_beats_its_job_still_cancels_it() {
+        let scheduler = Scheduler::default();
+        scheduler.cancel("early");
+        assert_eq!(
+            scheduler.begin("early".into(), None, 1).err().unwrap().code,
+            "Cancelled"
+        );
+        assert!(scheduler.begin("other".into(), None, 1).is_ok());
     }
     #[test]
     fn lease_and_coverage() {

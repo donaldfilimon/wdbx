@@ -67,6 +67,16 @@ export function persistNative(specimen: Specimen) {
     );
   });
 }
+/** Reset or load: the store keeps a recovery copy of what was there. */
+export function replaceNative(specimen: Specimen) {
+  return nativeOperation<NativeSnapshot>({ op: 'replace', specimen });
+}
+export function importNativeBytes(bytes: Uint8Array) {
+  return nativeOperation<NativeSnapshot>({
+    op: 'importBytes',
+    bytes: Array.from(bytes),
+  });
+}
 export async function runNative(
   source: Specimen,
   input: string,

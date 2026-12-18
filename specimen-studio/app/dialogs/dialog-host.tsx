@@ -1,4 +1,4 @@
-import { applyCommand, seedSpecimen } from '@/lib/specimen/kernel';
+import { applyCommand } from '@/lib/specimen/kernel';
 import { WButton } from '@/components/wdbx';
 import {
   Dialog,
@@ -25,14 +25,11 @@ export function DialogHost({ m }: { m: StudioModel }) {
     pendingSummary,
     pendingKind,
     confirmLoad,
-    setStorageEnabled,
-    setSelected,
+    startOver,
     prompt,
     nodePattern,
     pushUndo,
     save,
-    setRunOutcome,
-    setTrace,
   } = m;
   return (
     <Dialog
@@ -143,18 +140,7 @@ export function DialogHost({ m }: { m: StudioModel }) {
             <WButton variant="outline" onClick={save}>
               Save current specimen
             </WButton>
-            <WButton
-              variant="primary"
-              onClick={() => {
-                setRunOutcome('idle');
-                setTrace([]);
-                commit(seedSpecimen());
-                setStorageEnabled(true);
-                setDialog(null);
-                setSelected('');
-                announce('Starter specimen ready.');
-              }}
-            >
+            <WButton variant="primary" onClick={() => void startOver()}>
               Create starter specimen
             </WButton>
           </div>

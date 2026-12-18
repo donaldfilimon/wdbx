@@ -4,6 +4,7 @@ import {
   loadNativeNetwork,
   persistNative,
   persistNativeNetwork,
+  replaceNative,
 } from './native';
 import {
   kernelLoaded,
@@ -68,6 +69,11 @@ export async function readStoredWorkspace(): Promise<Specimen | null> {
       reject(req.error);
     };
   });
+}
+/** Swap the whole specimen. An edit may not drop mutation records; this may. */
+export async function replaceWorkspace(state: Specimen): Promise<void> {
+  if (isDesktop()) await replaceNative(state);
+  else await persistWorkspace(state);
 }
 export async function persistWorkspace(state: Specimen): Promise<void> {
   if (isDesktop()) return persistNative(state);

@@ -33,14 +33,21 @@ impl WriterLock {
             .create(true)
             .truncate(false)
             .open(&path)?;
-        match file.try_lock() {
-            Ok(()) => {
-                held.insert(key.clone());
-                Ok(Self { key, _file: file })
+        // A process being started inherits this file until it execs, so a lock
+        // that was just released can look held for a moment.
+        for _ in 0..10 {
+            match file.try_lock() {
+                Ok(()) => {
+                    held.insert(key.clone());
+                    return Ok(Self { key, _file: file });
+                }
+                Err(TryLockError::WouldBlock) => {
+                    std::thread::sleep(std::time::Duration::from_millis(25));
+                }
+                Err(TryLockError::Error(err)) => return Err(error("Storage", err)),
             }
-            Err(TryLockError::WouldBlock) => Err(busy()),
-            Err(TryLockError::Error(err)) => Err(error("Storage", err)),
         }
+        Err(busy())
     }
 }
 

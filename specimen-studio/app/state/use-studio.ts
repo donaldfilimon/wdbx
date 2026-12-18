@@ -24,6 +24,7 @@ import {
   loadWorkspace,
   persistNetwork,
   persistWorkspace,
+  replaceWorkspace,
 } from '@/lib/specimen/storage';
 import { type Specimen, type TraceStep } from '@/lib/specimen/types';
 
@@ -32,6 +33,7 @@ import {
   nativeReview,
   exportNative,
   importNative,
+  importNativeBytes,
 } from '@/lib/specimen/native';
 import { recordAgentAudit, type AgentAudit } from '@/lib/specimen/agent-policy';
 import { useStudioTools } from '@/lib/webmcp';
@@ -77,6 +79,7 @@ export function useStudio(
     promptRef = useRef<HTMLInputElement>(null),
     dialogReturnRef = useRef<HTMLElement | null>(null),
     abortRef = useRef<AbortController | null>(null),
+    maintenanceRef = useRef<AbortController | null>(null),
     lastInteraction = useRef(0),
     prevPendingRef = useRef(0),
     noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined),
@@ -108,6 +111,8 @@ export function useStudio(
     noticeTimer.current = setTimeout(() => setNotice(''), 6000);
   }, []);
   const commit = useCallback((s: Specimen) => {
+    // Idle maintenance works on the specimen this change just superseded.
+    maintenanceRef.current?.abort();
     current.current = s;
     setState(s);
     lastInteraction.current = Date.now();
@@ -208,15 +213,31 @@ export function useStudio(
         if (isDesktop()) {
           const controller = new AbortController();
           abortRef.current = controller;
+          maintenanceRef.current = controller;
+          const before = current.current;
           void nativeReview(
-            current.current,
+            before,
             'maintenance',
             Math.random() < 0.5 ? 'phagy' : 'mutation',
             controller.signal,
           )
-            .then(commit)
-            .catch((e) => setError(e.message))
+            .then((maintained) => {
+              const overtaken = current.current !== before;
+              maintenanceRef.current = null;
+              commit(maintained);
+              // The store had already committed when the cancel arrived, so
+              // its version is the one later saves have to build on.
+              if (overtaken)
+                setError(
+                  'Idle maintenance finished as you made a change. Repeat your last change.',
+                );
+            })
+            .catch((e) => {
+              if (!controller.signal.aborted) setError(e.message);
+            })
             .finally(() => {
+              if (maintenanceRef.current === controller)
+                maintenanceRef.current = null;
               if (abortRef.current === controller) abortRef.current = null;
             });
           return;
@@ -288,7 +309,9 @@ export function useStudio(
     try {
       return applyCommand(current.current, { command: 'revert', undo }).state;
     } catch (e) {
-      undoStack.current.push(undo);
+      // Something that cannot be undone came after it, so neither this nor
+      // any older step applies to the specimen any more.
+      undoStack.current = [];
       setError(formatKernelError(e));
       return null;
     }
@@ -362,7 +385,10 @@ export function useStudio(
           if (isDesktop()) {
             void importNative()
               .then((snapshot) => {
-                if (snapshot?.specimen) commit(snapshot.specimen);
+                if (snapshot?.specimen) {
+                  undoStack.current = [];
+                  commit(snapshot.specimen);
+                }
               })
               .catch((e) => setError(formatKernelError(e)));
           } else fileRef.current?.click();
@@ -579,11 +605,40 @@ export function useStudio(
     );
     announce('Complete specimen downloaded.');
   };
+  /** Show a specimen the store already holds in place of the current one. */
+  const swapIn = (specimen: Specimen, message: string) => {
+    undoStack.current = [];
+    setRunOutcome('idle');
+    setTrace([]);
+    commit(specimen);
+    setStorageEnabled(true);
+    setDialog(null);
+    setSelected('');
+    announce(message);
+  };
+  const startOver = async () => {
+    try {
+      const starter = seedSpecimen();
+      await replaceWorkspace(starter);
+      swapIn(starter, 'Starter specimen ready.');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not start over.');
+    }
+  };
   const load = async (file?: File) => {
     if (!file) return;
     try {
       if (file.size > 20 * 1024 * 1024)
         throw new Error('Choose a specimen file smaller than 20 MB.');
+      if (file.name.toLowerCase().endsWith('.wdbxspecimen')) {
+        if (!isDesktop())
+          throw new Error('Open .wdbxspecimen files in the desktop app.');
+        const snapshot = await importNativeBytes(
+          new Uint8Array(await file.arrayBuffer()),
+        );
+        if (snapshot.specimen) swapIn(snapshot.specimen, 'Specimen loaded.');
+        return;
+      }
       const adapted = adaptImport(await file.text(), file.name);
       setPendingLoad(adapted.specimen);
       setPendingNetwork(adapted.network);
@@ -607,13 +662,8 @@ export function useStudio(
         await persistNetwork(pendingNetwork, stored.revision);
         setNetworkEpoch((epoch) => epoch + 1);
       }
-      setRunOutcome('idle');
-      setTrace([]);
-      commit(pendingLoad);
-      setStorageEnabled(true);
-      setDialog(null);
-      setSelected('');
-      announce(pendingSummary || 'Specimen loaded.');
+      await replaceWorkspace(pendingLoad);
+      swapIn(pendingLoad, pendingSummary || 'Specimen loaded.');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load the specimen.');
     } finally {
@@ -641,6 +691,7 @@ export function useStudio(
     pendingKind,
     networkEpoch,
     confirmLoad,
+    startOver,
     saveStatus,
     storageEnabled,
     setStorageEnabled,

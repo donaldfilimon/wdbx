@@ -598,3 +598,24 @@ fn optimized_glib_variant_iteration_backport() {
     assert_eq!(variant.array_iter_str().unwrap().nth_back(1), Some("beta"));
     assert_eq!(variant.array_iter_str().unwrap().last(), Some("gamma"));
 }
+
+#[test]
+fn starting_over_after_a_mutation_saves_and_keeps_a_recovery_copy() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut store = Store::open(temp.path().join("a")).unwrap();
+    store.edit(0, starter()).unwrap();
+    let mut mutated = store.snapshot.clone();
+    mutated.specimen["mutations"] =
+        json!([{"id":"m","slot":"gone","originalPattern":"none","originalAction":"none"}]);
+    store.commit(1, mutated).unwrap();
+    assert!(store.edit(2, starter()).is_err(), "an edit still may not");
+    assert!(store.replace(1, starter()).is_err(), "nor a stale replace");
+    store.replace(2, starter()).unwrap();
+    store.edit(3, starter()).unwrap();
+    let copies: Vec<_> = std::fs::read_dir(temp.path().join("a/recovery"))
+        .unwrap()
+        .map(|e| std::fs::read_to_string(e.unwrap().path()).unwrap())
+        .collect();
+    assert_eq!(copies.len(), 1);
+    assert!(copies[0].contains("\"slot\":\"gone\""));
+}

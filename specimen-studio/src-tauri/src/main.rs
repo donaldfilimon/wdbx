@@ -46,6 +46,23 @@ fn invoke(state: Arc<AppState>, r: Value, progress: Channel<Value>) -> Result<Va
                 .unwrap()
                 .edit(revision(&r)?, r["specimen"].clone())?,
         )?),
+        "replace" => Ok(serde_json::to_value(
+            state
+                .store
+                .lock()
+                .unwrap()
+                .replace(revision(&r)?, r["specimen"].clone())?,
+        )?),
+        "importBytes" => {
+            let bytes: Vec<u8> = serde_json::from_value(r["bytes"].clone())?;
+            Ok(serde_json::to_value(
+                state
+                    .store
+                    .lock()
+                    .unwrap()
+                    .import_bytes(bytes, revision(&r)?)?,
+            )?)
+        }
         "run" | "review" | "maintenance" => {
             let lease = if op == "maintenance" {
                 Some("maintenance".into())
@@ -108,8 +125,12 @@ fn invoke(state: Arc<AppState>, r: Value, progress: Channel<Value>) -> Result<Va
             let mut store = state.store.lock().unwrap();
             let snapshot = store.commit(revision(&r)?, next)?;
             if op == "maintenance" && r["mode"] == "phagy" {
-                let removed = store.cleanup(&job.cancel)?;
-                notify(json!({"phase":"PHAGY","removed":removed}));
+                // The commit is already durable. Failing here would leave the
+                // UI on the old revision, and every later save would be stale.
+                match store.cleanup(&job.cancel) {
+                    Ok(removed) => notify(json!({"phase":"PHAGY","removed":removed})),
+                    Err(error) => eprintln!("asset cleanup skipped: {error}"),
+                }
             }
             Ok(json!({"snapshot":snapshot,"cycle":cycle}))
         }
@@ -481,12 +502,9 @@ fn main() {
         .plugin(tauri_plugin_wdio_webdriver::init());
     builder
         .setup(|app| {
-            let root = if cfg!(debug_assertions) {
-                std::env::var_os("WDBX_STUDIO_TEST_DATA")
-                    .map(PathBuf::from)
-                    .unwrap_or(app.path().app_data_dir()?)
-            } else {
-                app.path().app_data_dir()?
+            let root = match std::env::var_os("WDBX_STUDIO_TEST_DATA") {
+                Some(path) if !path.is_empty() => PathBuf::from(path),
+                _ => app.path().app_data_dir()?,
             };
             let resources = app.path().resource_dir()?.join("binaries");
             let models = Models::new(root.join("models"), resources)?;
@@ -520,8 +538,14 @@ fn main() {
             if matches!(event, tauri::RunEvent::Exit) {
                 let state = app.state::<Arc<AppState>>();
                 state.scheduler.cancel_all();
-                if let Ok(mut models) = state.models.try_lock() {
-                    models.unload();
+                // A cancelled generation lets go of the models shortly; leaving
+                // without them would orphan a multi-gigabyte model server.
+                for _ in 0..30 {
+                    if let Ok(mut models) = state.models.try_lock() {
+                        models.unload();
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(100));
                 }
             }
         });

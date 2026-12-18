@@ -13,6 +13,11 @@ pub enum Request {
         revision: u64,
         specimen: Value,
     },
+    /// Reset or load: swap the whole specimen, keeping a recovery copy.
+    Replace {
+        revision: u64,
+        specimen: Value,
+    },
     Run {
         revision: u64,
         job_id: String,
@@ -33,6 +38,11 @@ pub enum Request {
     Import {
         revision: u64,
         path: String,
+    },
+    /// Import a save the webview's own file picker already read.
+    ImportBytes {
+        revision: u64,
+        bytes: Vec<u8>,
     },
     Asset {
         id: String,
