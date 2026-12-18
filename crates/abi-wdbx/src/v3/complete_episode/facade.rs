@@ -32,7 +32,7 @@ use super::decode::DecodedCompleteEpisode;
 use super::ledger::CompleteEpisodeStore;
 use super::{CompleteEpisode, MAX_ENCODED_SIZE};
 use crate::v3::commitment::CanonicalDecodeLimits;
-use crate::v3::episode::{EpisodeSigner, SignatureStatus, SignerKeyId};
+use crate::v3::episode::{ActorRef, EpisodeSigner, MemberScope, SignatureStatus, SignerKeyId};
 use ed25519_dalek::VerifyingKey;
 use std::path::{Path, PathBuf};
 
@@ -160,15 +160,51 @@ impl PrototypeLedger {
     }
 
     /// The receipt of every record, in ledger order.
+    ///
+    /// Internal/trusted-host path; scoped callers should use
+    /// [`Self::retrieve_for`].
     #[must_use]
     pub fn receipts(&self) -> Vec<CompleteEpisodeReceipt> {
         self.store.receipts()
     }
 
     /// At most `limit` receipts, in ledger order.
+    ///
+    /// Internal/trusted-host path; scoped callers should use
+    /// [`Self::retrieve_for`].
     #[must_use]
     pub fn retrieve(&self, limit: usize) -> Vec<CompleteEpisodeReceipt> {
         self.store.retrieve(limit)
+    }
+
+    /// At most `limit` receipts visible to an authenticated caller within one
+    /// tenant, guild, and optional member scope, in ledger order.
+    #[must_use]
+    pub fn retrieve_for(
+        &self,
+        caller: &ActorRef,
+        tenant: &str,
+        guild_ref: &str,
+        member_scope: Option<MemberScope>,
+        limit: usize,
+    ) -> Vec<CompleteEpisodeReceipt> {
+        self.store
+            .retrieve_for(caller, tenant, guild_ref, member_scope, limit)
+    }
+
+    /// The receipt of the record with this digest if visible to an
+    /// authenticated caller within one tenant, guild, and optional member scope.
+    #[must_use]
+    pub fn find_receipt_for(
+        &self,
+        caller: &ActorRef,
+        tenant: &str,
+        guild_ref: &str,
+        member_scope: Option<MemberScope>,
+        digest: &[u8; 32],
+    ) -> Option<CompleteEpisodeReceipt> {
+        self.store
+            .find_receipt_for(caller, tenant, guild_ref, member_scope, digest)
     }
 
     /// The number of records the ledger holds.
@@ -178,9 +214,34 @@ impl PrototypeLedger {
     }
 
     /// The record with this digest, if the ledger holds one.
+    ///
+    /// Internal/trusted-host path; scoped callers should use
+    /// [`Self::episode_for`].
     #[must_use]
     pub fn episode(&self, digest: &[u8; 32]) -> Option<PrototypeEpisode> {
         let episode = self.store.get(digest)?;
+        let bytes = episode.canonical_bytes().ok()?;
+        Some(PrototypeEpisode {
+            episode: episode.clone(),
+            bytes,
+            digest: *digest,
+        })
+    }
+
+    /// The record with this digest if visible to an authenticated caller within
+    /// one tenant, guild, and optional member scope.
+    #[must_use]
+    pub fn episode_for(
+        &self,
+        caller: &ActorRef,
+        tenant: &str,
+        guild_ref: &str,
+        member_scope: Option<MemberScope>,
+        digest: &[u8; 32],
+    ) -> Option<PrototypeEpisode> {
+        let episode = self
+            .store
+            .get_for(caller, tenant, guild_ref, member_scope, digest)?;
         let bytes = episode.canonical_bytes().ok()?;
         Some(PrototypeEpisode {
             episode: episode.clone(),
@@ -193,6 +254,9 @@ impl PrototypeLedger {
     ///
     /// `resolve` maps a signer key id to its verifying key; returning `None`
     /// yields [`SignatureStatus::UnknownKey`], never `Invalid`.
+    ///
+    /// Internal/trusted-host path; scoped callers should use
+    /// [`Self::signature_status_for`].
     #[must_use]
     pub fn signature_status(
         &self,
@@ -200,6 +264,22 @@ impl PrototypeLedger {
         resolve: impl Fn(&SignerKeyId) -> Option<VerifyingKey>,
     ) -> Option<SignatureStatus> {
         self.store.signature_status(digest, resolve)
+    }
+
+    /// Report the signature state of one appended record visible to an
+    /// authenticated caller within one tenant, guild, and optional member scope.
+    #[must_use]
+    pub fn signature_status_for(
+        &self,
+        caller: &ActorRef,
+        tenant: &str,
+        guild_ref: &str,
+        member_scope: Option<MemberScope>,
+        digest: &[u8; 32],
+        resolve: impl Fn(&SignerKeyId) -> Option<VerifyingKey>,
+    ) -> Option<SignatureStatus> {
+        self.store
+            .signature_status_for(caller, tenant, guild_ref, member_scope, digest, resolve)
     }
 
     /// Identifier of the key this ledger signs new records with, if any.

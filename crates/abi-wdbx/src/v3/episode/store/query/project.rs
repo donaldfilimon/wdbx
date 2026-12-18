@@ -3,7 +3,8 @@
 
 use super::super::super::signing::{SignatureStatus, SignerKeyId, check_signature};
 use super::super::super::types::{
-    ActorKind, EdgeReason, EpisodeEvent, MemoryCandidate, MemoryEdgeKind, OpenContradiction,
+    ActorKind, ActorRef, EdgeReason, EpisodeEvent, MemoryCandidate, MemoryEdgeKind,
+    OpenContradiction,
 };
 use super::super::{
     EpisodeStore, EpisodeStoreError, GuildMemories, MAX_RECEIPTS, StoredRecord, bounded_identifier,
@@ -78,6 +79,9 @@ impl EpisodeStore {
     ///
     /// The answer carries the scope it was asked for, so a caller cannot
     /// present one guild's answer as another's.
+    ///
+    /// This is the internal/trusted-host path and does not authenticate a
+    /// caller. Scoped callers should use [`Self::query_for`].
     pub fn query(&self, query: &ConstitutionalQuery) -> Result<MemoryResults, EpisodeStoreError> {
         if !bounded_identifier(&query.guild_ref, 128) || !(1..=MAX_RECEIPTS).contains(&query.limit)
         {
@@ -115,6 +119,26 @@ impl EpisodeStore {
             results,
             disposition_counts,
         })
+    }
+
+    /// Answer one constitutional query for an authenticated caller.
+    ///
+    /// Verifies guild authority and member-scope authorization before reading
+    /// any candidate. Fails closed on unauthorized callers, cross-guild
+    /// requests, or `HumanSubject` requests for `MemberScope::Member`.
+    pub fn query_for(
+        &self,
+        caller: &ActorRef,
+        query: &ConstitutionalQuery,
+    ) -> Result<MemoryResults, EpisodeStoreError> {
+        if !(1..=MAX_RECEIPTS).contains(&query.limit) {
+            return Err(EpisodeStoreError::InvalidInput);
+        }
+        let effective_scope =
+            self.authorize_read(caller, &query.guild_ref, query.constraints.member_scope)?;
+        let mut scoped = query.clone();
+        scoped.constraints.member_scope = effective_scope;
+        self.query(&scoped)
     }
 
     /// The resolver the query uses: the caller's, else the store's own key.

@@ -174,20 +174,22 @@ neither the principal nor the guild, so a refusal is indistinguishable between
 pins it. This is C1 source and local deterministic test evidence. The honest
 limit: the substrate still cannot *verify* that a principal really holds a
 role; the host policy is the authority of record, and the store trusts the
-caller to present the right principal and the right class. The map does not
-constrain the canonical *write* path. The map does not reach the lifecycle
-`EpisodeEvent::Approval` (`src/v3/episode/store/validate.rs`), whose approver
-is class-checked (a valid actor, not a service, not the requester and not the
-proposer) but is *not* guild-scoped — no guild check is applied to it, so a
-principal labelled `GuildOwner` for guild A may approve an operation in guild
-B. That is a missing *guild* check, not a contradiction of the class rule: an
-approval is a **workflow** step, not a governance action over a guild's
-resources — it accepts one proposal and confers no authority over anything
-else — so the rule that a human subject is never an *authority*, a rule about
-governance authorities, does not reach it, and a `HumanSubject` is an
-admissible approver there by design; what the store does not do is verify that
-the approver holds any standing in the guild of the operation it approves. The
-map does reach the deletion lifecycle's destruction requests
+caller to present the right principal and the right class. The map reaches
+the live write gate for two events: a lifecycle `EpisodeEvent::Approval`
+requires the approver to be authorized for the operation's guild (in addition
+to the class and distinct-actor rules), so a `GuildOwner` named for guild A
+cannot approve an operation in guild B, and a `resolves` memory edge requires
+the same of its resolver. Historical replay does not consult the map, so
+approvals and resolutions already in the ledger still replay after the map
+rotates. Service-authored canonical writes (proposals, executions,
+compensations, terminals, memory candidates, `quarantines` and `contradicts`
+edges) stay on the class rule. The caller-authenticated reads (`query_for`,
+`retrieve_for`, `find_receipt_for`, `signature_status_for` and the
+`memory_edge_*_for` family) authorize the caller for the guild before
+inspecting anything, and a human subject never sees member-scoped records
+through them; the un-scoped reads remain trusted-host paths. This is local
+deterministic test evidence, not verified role membership. The map does
+reach the deletion lifecycle's destruction requests
 (`src/v3/episode/store/deletion.rs`): `RedactionRequest` and
 `ObjectKeyDestructionRequest` carry an `actor`, every destruction order is
 refused unless the principal is one the guild authorizes *and* the class is

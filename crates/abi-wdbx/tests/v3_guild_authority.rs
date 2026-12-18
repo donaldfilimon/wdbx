@@ -25,13 +25,20 @@
 //! - a store whose policy names principals for one guild constrains that
 //!   guild and leaves the others to the class rule;
 //! - the map moves no committed digest: it is host policy, not episode
-//!   material.
+//!   material;
+//! - the live write gate refuses an approval or a `resolves` edge from a
+//!   principal the map scopes to another guild (`scoped.rs`);
+//! - the caller-authenticated `*_for` reads fail closed across guilds and
+//!   never show a human subject member-scoped records (`scoped.rs`).
+
+#[path = "v3_guild_authority/scoped.rs"]
+mod scoped;
 
 use abi_wdbx::v3::episode::{
-    ActorKind, ActorRef, EpisodeEvent, EpisodeSource, EpisodeStore, EpisodeStoreError,
-    EpisodeWrite, EvidenceLevel, GuildEpisodePolicy, HoldKind, HoldReleaseRequest, HoldRequest,
-    MemoryCandidate, MemoryClass, QuotaAdjustmentRequest, RetentionClass, RevocationRequest,
-    StorePolicy,
+    ActorKind, ActorRef, ConstitutionalQuery, EdgeReason, EpisodeEvent, EpisodeSource,
+    EpisodeStore, EpisodeStoreError, EpisodeWrite, EvidenceLevel, GuildEpisodePolicy, HoldKind,
+    HoldReleaseRequest, HoldRequest, MemberScope, MemoryCandidate, MemoryClass, MemoryEdge,
+    MemoryEdgeKind, QuotaAdjustmentRequest, RetentionClass, RevocationRequest, StorePolicy,
 };
 use std::collections::BTreeMap;
 use std::fs;

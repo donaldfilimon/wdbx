@@ -82,6 +82,25 @@
 //! and ordering a destruction. The class rule is the second, necessary half
 //! of every one of them.
 //!
+//! It also reaches the live write gate (`prepare_record`) for
+//! [`EpisodeEvent::Approval`] and [`EpisodeEvent::MemoryEdge`] resolutions
+//! (`MemoryEdgeKind::Resolves`):
+//!
+//! - An [`EpisodeEvent::Approval`] requires the approving actor to be
+//!   authorized for the target guild under the host policy map (when
+//!   configured), in addition to the lifecycle class and distinct-actor rules
+//!   (non-service, distinct from requester and proposer). A `GuildOwner` of
+//!   guild A therefore cannot approve an operation in guild B.
+//! - A [`MemoryEdgeKind::Resolves`] edge requires the resolving actor to be
+//!   authorized for the target guild under the host policy map (when
+//!   configured), in addition to the governance-class rule.
+//!
+//! And it reaches the caller-authenticated secondary read APIs (`*_for`:
+//! `query_for`, `retrieve_for`, `find_receipt_for`, `signature_status_for`,
+//! `memory_edge_state_for`, `memory_edge_open_for`, and
+//! `memory_edge_resolution_for`), failing closed before inspecting or
+//! returning any record, receipt, or edge state.
+//!
 //! It reaches the deletion lifecycle's destruction requests
 //! (`store/deletion.rs`). `RedactionRequest` and
 //! `ObjectKeyDestructionRequest` carry an `actor`, and `decide_redaction`,
@@ -97,35 +116,28 @@
 //!
 //! # What is not implemented here
 //!
-//! - The map does not constrain the canonical *write* path: a service still
-//!   records memory candidates and memory edges for the guild, and a
-//!   `resolves` edge is still admitted on the class rule alone (the write
-//!   path is a canonical path, and its replay has no policy to read).
-//! - The map does not reach the lifecycle `EpisodeEvent::Approval`
-//!   (`store/validate.rs`). The approver is class-checked — a valid actor,
-//!   not a service, not the requester and not the proposer — but it is
-//!   **not** guild-scoped: no guild check is applied to it, so a principal
-//!   labelled `GuildOwner` for guild A may approve an operation in guild B.
-//!   That is a missing **guild** check, not a contradiction of the class
-//!   rule: an approval is a *workflow* step, not a governance action over a
-//!   guild's resources. It accepts one proposal and confers no authority
-//!   over anything else, so the rule that a human subject is never an
-//!   *authority* — a rule about governance authorities — does not reach it,
-//!   and a `HumanSubject` is an admissible approver there by design. The
-//!   store deliberately admits every non-service class as an approver; what
-//!   it does not do is verify that the approver holds any standing in the
-//!   guild of the operation it approves.
+//! - The map does not constrain service-authored canonical writes
+//!   (`Proposal`, `Execution`, `Compensation`, `Terminal`, `MemoryCandidate`,
+//!   `Quarantines`, `Contradicts`): a service still records those for the
+//!   guild on the class rule.
 //! - The map is not committed, signed, or replayed: it is host policy, and
 //!   changing it changes what the store accepts from the next open onwards —
-//!   the store binds the policy at open and never reloads it. A hold placed
-//!   under one map can be released only under a map that still names the
-//!   releasing principal.
+//!   the store binds the policy at open and never reloads it. Historical
+//!   approvals and resolutions already persisted in the ledger still replay
+//!   when the map rotates, while a hold placed under one map can be released
+//!   only under a map that still names the releasing principal.
+//! - The un-scoped read methods (`query`, `retrieve`, `find_receipt`,
+//!   `signature_status`, `memory_edge_state`, `memory_edge_open`,
+//!   `memory_edge_resolution`) remain internal/trusted-host paths for
+//!   backwards compatibility; scoped callers must use their `*_for`
+//!   counterparts.
 //! - The store does not verify guild membership, and it does not resolve
 //!   roles from a directory. It compares one opaque principal id with the
 //!   list the host wrote down.
 
-use super::super::types::{ActorRef, StorePolicy};
-use super::{EpisodeStore, EpisodeStoreError};
+use super::super::types::{ActorKind, ActorRef, EpisodeEvent, MemoryEdgeKind, StorePolicy};
+use super::query::MemberScope;
+use super::{EpisodeStore, EpisodeStoreError, StoredRecord, bounded_identifier, valid_actor};
 use std::collections::BTreeSet;
 
 /// The principals that some guild's authority map names.
@@ -204,6 +216,64 @@ impl EpisodeStore {
             Ok(())
         } else {
             Err(EpisodeStoreError::InvalidTransition)
+        }
+    }
+
+    /// Enforce guild-scoped authority on live write events that require actor
+    /// standing in the target guild.
+    ///
+    /// Shared by `propose_write`, `preview_commitment`, `decide_write`, and
+    /// `decide_write_outcome` through `prepare_record`. Historical replay does
+    /// not call this, because the authority map is host policy rather than
+    /// committed episode data.
+    pub(super) fn require_write_guild_authority(
+        &self,
+        record: &StoredRecord,
+    ) -> Result<(), EpisodeStoreError> {
+        match &record.event {
+            EpisodeEvent::Approval { approved_by } => {
+                self.require_guild_authority(&record.guild_ref, approved_by)
+            }
+            EpisodeEvent::MemoryEdge { recorded_by, edge }
+                if edge.kind == MemoryEdgeKind::Resolves =>
+            {
+                self.require_guild_authority(&record.guild_ref, recorded_by)
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Authorize a caller for a guild- and scope-bounded secondary read.
+    ///
+    /// Fails closed before any record, receipt, or edge state is inspected:
+    ///
+    /// 1. Malformed `guild_ref` or `caller` identifiers return
+    ///    [`EpisodeStoreError::InvalidInput`].
+    /// 2. Unserved guilds, principals outside the guild's authority map, and
+    ///    principals scoped to another guild return
+    ///    [`EpisodeStoreError::InvalidTransition`].
+    /// 3. A [`ActorKind::HumanSubject`] caller may never read
+    ///    [`MemberScope::Member`] records in the v3 store (which records only a
+    ///    boolean isolation bit, never a per-member principal binding): an
+    ///    explicit `Some(MemberScope::Member)` request is refused with
+    ///    [`EpisodeStoreError::InvalidTransition`], and `None` is narrowed to
+    ///    `Some(MemberScope::Guild)`.
+    pub(crate) fn authorize_read(
+        &self,
+        caller: &ActorRef,
+        guild_ref: &str,
+        requested_scope: Option<MemberScope>,
+    ) -> Result<Option<MemberScope>, EpisodeStoreError> {
+        if !bounded_identifier(guild_ref, 128) || !valid_actor(caller) {
+            return Err(EpisodeStoreError::InvalidInput);
+        }
+        self.require_guild_authority(guild_ref, caller)?;
+        match (caller.kind, requested_scope) {
+            (ActorKind::HumanSubject, Some(MemberScope::Member)) => {
+                Err(EpisodeStoreError::InvalidTransition)
+            }
+            (ActorKind::HumanSubject, None) => Ok(Some(MemberScope::Guild)),
+            (_, scope) => Ok(scope),
         }
     }
 }

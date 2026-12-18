@@ -141,10 +141,13 @@
 //! without the lock.
 
 use super::decode::DecodedCompleteEpisode;
-use super::{COMPLETE_EPISODE_DOMAIN, CompleteEpisode, MAX_ENCODED_SIZE};
+use super::{
+    COMPLETE_EPISODE_DOMAIN, CompleteEpisode, MAX_ENCODED_SIZE, OpaqueRef, Scope, ScopeBinding,
+};
 use crate::v3::commitment::CanonicalDecodeLimits;
 use crate::v3::episode::{
-    EpisodeSignature, EpisodeSigner, SignatureStatus, SignerKeyId, check_signature,
+    ActorKind, ActorRef, EpisodeSignature, EpisodeSigner, MemberScope, SignatureStatus,
+    SignerKeyId, check_signature,
 };
 use ed25519_dalek::VerifyingKey;
 use serde::Serialize;
@@ -220,6 +223,7 @@ struct LedgerEntry {
     sequence: u64,
     digest: [u8; 32],
     previous_digest: Option<[u8; 32]>,
+    binding: ScopeBinding,
     episode: CompleteEpisode,
     signature: Option<EpisodeSignature>,
 }
@@ -358,11 +362,17 @@ impl CompleteEpisodeStore {
     }
 
     /// Every record, in ledger order.
+    ///
+    /// Internal/trusted-host path; scoped callers should use [`Self::get_for`]
+    /// or [`Self::retrieve_for`].
     pub(crate) fn records(&self) -> Vec<&CompleteEpisode> {
         self.entries.iter().map(|entry| &entry.episode).collect()
     }
 
     /// The receipt of every record, in ledger order.
+    ///
+    /// Internal/trusted-host path; scoped callers should use
+    /// [`Self::retrieve_for`].
     pub(crate) fn receipts(&self) -> Vec<CompleteEpisodeReceipt> {
         self.entries.iter().map(receipt).collect()
     }
@@ -371,11 +381,37 @@ impl CompleteEpisodeStore {
     ///
     /// The window is a read convenience only. Verification uses
     /// [`Self::find`], which scans the whole ledger.
+    ///
+    /// Internal/trusted-host path; scoped callers should use
+    /// [`Self::retrieve_for`].
     pub(crate) fn retrieve(&self, limit: usize) -> Vec<CompleteEpisodeReceipt> {
         self.entries.iter().take(limit).map(receipt).collect()
     }
 
+    /// At most `limit` receipts visible to an authenticated caller within one
+    /// tenant, guild, and optional member scope, in ledger order.
+    ///
+    /// Fails closed (returns an empty list) for invalid identifiers, tenant or
+    /// guild mismatches, non-guild scopes, or another member's isolated record.
+    pub(crate) fn retrieve_for(
+        &self,
+        caller: &ActorRef,
+        tenant: &str,
+        guild_ref: &str,
+        member_scope: Option<MemberScope>,
+        limit: usize,
+    ) -> Vec<CompleteEpisodeReceipt> {
+        self.entries
+            .iter()
+            .filter(|entry| entry_visible_to(entry, caller, tenant, guild_ref, member_scope))
+            .take(limit)
+            .map(receipt)
+            .collect()
+    }
+
     /// The record with this digest, if the ledger holds one.
+    ///
+    /// Internal/trusted-host path; scoped callers should use [`Self::get_for`].
     pub(crate) fn get(&self, digest: &[u8; 32]) -> Option<&CompleteEpisode> {
         self.entries
             .iter()
@@ -383,7 +419,29 @@ impl CompleteEpisodeStore {
             .map(|entry| &entry.episode)
     }
 
+    /// The record with this digest if it is visible to an authenticated caller
+    /// within one tenant, guild, and optional member scope.
+    pub(crate) fn get_for(
+        &self,
+        caller: &ActorRef,
+        tenant: &str,
+        guild_ref: &str,
+        member_scope: Option<MemberScope>,
+        digest: &[u8; 32],
+    ) -> Option<&CompleteEpisode> {
+        self.entries
+            .iter()
+            .find(|entry| {
+                &entry.digest == digest
+                    && entry_visible_to(entry, caller, tenant, guild_ref, member_scope)
+            })
+            .map(|entry| &entry.episode)
+    }
+
     /// The receipt of the record with this digest, if the ledger holds one.
+    ///
+    /// Internal/trusted-host path; scoped callers should use
+    /// [`Self::find_receipt_for`].
     pub(crate) fn find(&self, digest: &[u8; 32]) -> Option<CompleteEpisodeReceipt> {
         self.entries
             .iter()
@@ -391,11 +449,33 @@ impl CompleteEpisodeStore {
             .map(receipt)
     }
 
+    /// The receipt of the record with this digest if it is visible to an
+    /// authenticated caller within one tenant, guild, and optional member scope.
+    pub(crate) fn find_receipt_for(
+        &self,
+        caller: &ActorRef,
+        tenant: &str,
+        guild_ref: &str,
+        member_scope: Option<MemberScope>,
+        digest: &[u8; 32],
+    ) -> Option<CompleteEpisodeReceipt> {
+        self.entries
+            .iter()
+            .find(|entry| {
+                &entry.digest == digest
+                    && entry_visible_to(entry, caller, tenant, guild_ref, member_scope)
+            })
+            .map(receipt)
+    }
+
     /// Report the signature state of one appended record.
     ///
-    /// `Ok(None)` means the digest is not in this ledger. `resolve` maps a
+    /// `None` means the digest is not in this ledger. `resolve` maps a
     /// signer key id to its verifying key; returning `None` yields
     /// [`SignatureStatus::UnknownKey`], never `Invalid`.
+    ///
+    /// Internal/trusted-host path; scoped callers should use
+    /// [`Self::signature_status_for`].
     pub(crate) fn signature_status(
         &self,
         digest: &[u8; 32],
@@ -404,6 +484,26 @@ impl CompleteEpisodeStore {
         self.entries
             .iter()
             .find(|entry| &entry.digest == digest)
+            .map(|entry| check_signature(&entry.digest, entry.signature.as_ref(), &resolve))
+    }
+
+    /// Report the signature state of one appended record visible to an
+    /// authenticated caller within one tenant, guild, and optional member scope.
+    pub(crate) fn signature_status_for(
+        &self,
+        caller: &ActorRef,
+        tenant: &str,
+        guild_ref: &str,
+        member_scope: Option<MemberScope>,
+        digest: &[u8; 32],
+        resolve: impl Fn(&SignerKeyId) -> Option<ed25519_dalek::VerifyingKey>,
+    ) -> Option<SignatureStatus> {
+        self.entries
+            .iter()
+            .find(|entry| {
+                &entry.digest == digest
+                    && entry_visible_to(entry, caller, tenant, guild_ref, member_scope)
+            })
             .map(|entry| check_signature(&entry.digest, entry.signature.as_ref(), &resolve))
     }
 
@@ -435,8 +535,10 @@ impl CompleteEpisodeStore {
         {
             return Err(CompleteEpisodeStoreError::InvalidEpisode);
         }
-        DecodedCompleteEpisode::from_canonical_bytes(&bytes, CanonicalDecodeLimits::default())
-            .map_err(|_| CompleteEpisodeStoreError::InvalidEpisode)?;
+        let decoded =
+            DecodedCompleteEpisode::from_canonical_bytes(&bytes, CanonicalDecodeLimits::default())
+                .map_err(|_| CompleteEpisodeStoreError::InvalidEpisode)?;
+        let binding = decoded.input().identity.binding.clone();
         if self.entries.iter().any(|entry| entry.digest == digest) {
             return Err(CompleteEpisodeStoreError::Replay);
         }
@@ -482,12 +584,56 @@ impl CompleteEpisodeStore {
             sequence,
             digest,
             previous_digest,
+            binding,
             episode: episode.clone(),
             signature,
         };
         let receipt = receipt(&entry);
         self.entries.push(entry);
         Ok(receipt)
+    }
+}
+
+/// Whether one complete-episode entry is visible to a guild- and scope-bounded
+/// caller.
+///
+/// Fails closed on malformed identifiers, tenant or guild mismatches, non-guild
+/// scopes (`DirectMessage` / `Organization`), member-scope mismatches, and
+/// `HumanSubject` reads of another member's `GuildMember` record.
+fn entry_visible_to(
+    entry: &LedgerEntry,
+    caller: &ActorRef,
+    tenant: &str,
+    guild_ref: &str,
+    member_scope: Option<MemberScope>,
+) -> bool {
+    if OpaqueRef::new(&caller.principal_id).is_err()
+        || OpaqueRef::new(tenant).is_err()
+        || OpaqueRef::new(guild_ref).is_err()
+    {
+        return false;
+    }
+    if entry.binding.tenant.0.0 != tenant {
+        return false;
+    }
+    match &entry.binding.scope {
+        Scope::Guild(guild) => {
+            guild.0.0 == guild_ref && !matches!(member_scope, Some(MemberScope::Member))
+        }
+        Scope::GuildMember { guild, member } => {
+            if guild.0.0 != guild_ref || matches!(member_scope, Some(MemberScope::Guild)) {
+                return false;
+            }
+            match caller.kind {
+                ActorKind::HumanSubject => member.0.0 == caller.principal_id,
+                ActorKind::OrganizationOwner
+                | ActorKind::GuildOwner
+                | ActorKind::GuildAdministrator
+                | ActorKind::GuildManager
+                | ActorKind::Service => true,
+            }
+        }
+        Scope::DirectMessage { .. } | Scope::Organization(_) => false,
     }
 }
 
@@ -578,6 +724,7 @@ fn replay(
             sequence,
             digest,
             previous_digest: previous,
+            binding: decoded.input().identity.binding.clone(),
             episode: decoded.episode().clone(),
             signature,
         });

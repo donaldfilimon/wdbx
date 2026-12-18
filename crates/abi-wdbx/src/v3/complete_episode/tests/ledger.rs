@@ -658,3 +658,183 @@ fn the_append_path_and_the_replay_path_agree() {
     assert!(written.contains(&hex(&bytes)));
     assert_eq!(unhex(&hex(&bytes)), bytes);
 }
+
+fn episode_in_scope(tenant: &str, scope: super::super::Scope) -> super::super::CompleteEpisode {
+    let mut input = minimal();
+    input.identity.binding =
+        super::super::ScopeBinding::new((super::super::TenantRef::new(tenant).unwrap(), scope));
+    super::super::CompleteEpisode::try_new(input).unwrap()
+}
+
+fn seed_scoped_complete_episodes(path: &Path) -> [[u8; 32]; 6] {
+    use super::super::{GuildRef, PrincipalRef, Scope};
+
+    let episodes = [
+        episode_in_scope("tenant_a", Scope::Guild(GuildRef::new("guild_a").unwrap())),
+        episode_in_scope(
+            "tenant_a",
+            Scope::GuildMember {
+                guild: GuildRef::new("guild_a").unwrap(),
+                member: PrincipalRef::new("alice").unwrap(),
+            },
+        ),
+        episode_in_scope(
+            "tenant_a",
+            Scope::GuildMember {
+                guild: GuildRef::new("guild_a").unwrap(),
+                member: PrincipalRef::new("bob").unwrap(),
+            },
+        ),
+        episode_in_scope("tenant_a", Scope::Guild(GuildRef::new("guild_b").unwrap())),
+        episode_in_scope("tenant_b", Scope::Guild(GuildRef::new("guild_a").unwrap())),
+        episode_in_scope(
+            "tenant_a",
+            Scope::DirectMessage {
+                user: PrincipalRef::new("alice").unwrap(),
+            },
+        ),
+    ];
+    let mut store = CompleteEpisodeStore::open(path).unwrap();
+    for episode in &episodes {
+        store.append(episode).unwrap();
+    }
+    episodes.map(|episode| episode.digest().unwrap())
+}
+
+#[test]
+fn scoped_reads_enforce_tenant_guild_and_member_boundaries() {
+    use crate::v3::episode::{ActorKind, ActorRef, MemberScope};
+
+    let scratch = Scratch::new();
+    let [d_guild_a, d_alice_a, d_bob_a, d_guild_b, d_tenant_b, d_dm] =
+        seed_scoped_complete_episodes(scratch.path());
+
+    let alice = ActorRef {
+        principal_id: "alice".into(),
+        kind: ActorKind::HumanSubject,
+    };
+    let bob = ActorRef {
+        principal_id: "bob".into(),
+        kind: ActorKind::HumanSubject,
+    };
+    let owner_a = ActorRef {
+        principal_id: "owner_a".into(),
+        kind: ActorKind::GuildOwner,
+    };
+
+    // Verify after reopen through both the internal store and facade.
+    let store = CompleteEpisodeStore::open(scratch.path()).unwrap();
+    let alice_digests: Vec<String> = store
+        .retrieve_for(&alice, "tenant_a", "guild_a", None, 10)
+        .into_iter()
+        .map(|r| r.episode_digest)
+        .collect();
+    assert_eq!(alice_digests, vec![hex(&d_guild_a), hex(&d_alice_a)]);
+    for hidden in [&d_bob_a, &d_guild_b, &d_tenant_b, &d_dm] {
+        assert!(
+            store
+                .find_receipt_for(&alice, "tenant_a", "guild_a", None, hidden)
+                .is_none()
+        );
+    }
+    assert!(
+        store
+            .get_for(&bob, "tenant_a", "guild_a", None, &d_alice_a)
+            .is_none()
+    );
+    assert!(
+        store
+            .signature_status_for(&bob, "tenant_a", "guild_a", None, &d_alice_a, |_| None)
+            .is_none()
+    );
+    assert!(
+        store
+            .get_for(
+                &alice,
+                "tenant_a",
+                "guild_a",
+                Some(MemberScope::Member),
+                &d_alice_a
+            )
+            .is_some()
+    );
+    assert!(
+        store
+            .get_for(
+                &alice,
+                "tenant_a",
+                "guild_a",
+                Some(MemberScope::Member),
+                &d_guild_a
+            )
+            .is_none()
+    );
+    assert_eq!(
+        store
+            .retrieve_for(&owner_a, "tenant_a", "guild_a", None, 10)
+            .len(),
+        3
+    );
+    assert_eq!(
+        store
+            .retrieve_for(
+                &owner_a,
+                "tenant_a",
+                "guild_a",
+                Some(MemberScope::Guild),
+                10,
+            )
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn facade_scoped_reads_enforce_tenant_guild_and_member_boundaries() {
+    use crate::v3::episode::{ActorKind, ActorRef};
+
+    let scratch = Scratch::new();
+    let [
+        _d_guild_a,
+        d_alice_a,
+        d_bob_a,
+        d_guild_b,
+        _d_tenant_b,
+        _d_dm,
+    ] = seed_scoped_complete_episodes(scratch.path());
+    let alice = ActorRef {
+        principal_id: "alice".into(),
+        kind: ActorKind::HumanSubject,
+    };
+    let bob = ActorRef {
+        principal_id: "bob".into(),
+        kind: ActorKind::HumanSubject,
+    };
+    let owner_a = ActorRef {
+        principal_id: "owner_a".into(),
+        kind: ActorKind::GuildOwner,
+    };
+
+    let ledger = super::super::facade::PrototypeLedger::open(scratch.path()).unwrap();
+    assert_eq!(
+        ledger
+            .retrieve_for(&alice, "tenant_a", "guild_a", None, 10)
+            .len(),
+        2
+    );
+    assert!(
+        ledger
+            .episode_for(&bob, "tenant_a", "guild_a", None, &d_alice_a)
+            .is_none()
+    );
+    assert!(
+        ledger
+            .find_receipt_for(&owner_a, "tenant_a", "guild_a", None, &d_bob_a)
+            .is_some()
+    );
+    assert!(
+        ledger
+            .signature_status_for(&owner_a, "tenant_a", "guild_a", None, &d_guild_b, |_| None)
+            .is_none()
+    );
+}
