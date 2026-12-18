@@ -586,3 +586,29 @@ fn read_only_root_recovery_matches_the_writer_and_touches_nothing() {
     ));
     std::fs::remove_dir_all(&root).ok();
 }
+
+#[test]
+fn a_retry_after_a_failed_publish_is_the_write_that_survives() {
+    let root = scratch();
+    let mut store = V2Store::open(&root).unwrap();
+    let put = |value: &str| {
+        vec![V2Mutation::PutKv {
+            key: "k".into(),
+            value: value.into(),
+        }]
+    };
+    store.commit(put("before")).unwrap();
+    // A directory in the way makes publishing the next head fail after the
+    // journal object is already durable.
+    let blocked = store.head_path(2);
+    std::fs::create_dir(&blocked).unwrap();
+    assert!(store.commit(put("failed")).is_err());
+    std::fs::remove_dir(&blocked).unwrap();
+
+    store.commit(put("retried")).unwrap();
+    drop(store);
+    let value = V2Store::open(&root).unwrap().snapshot().get("k").unwrap();
+    assert_eq!(value.preferred.value, "retried");
+    assert!(value.conflicts.is_empty());
+    std::fs::remove_dir_all(root).unwrap();
+}

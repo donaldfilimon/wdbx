@@ -267,17 +267,24 @@ pub fn append_record(path: impl AsRef<Path>, json: &str) -> Result<()> {
         .read(true)
         .open(path)
         .map_err(|error| io_error(path, &error))?;
-    if file
+    let length = file
         .metadata()
         .map_err(|error| io_error(path, &error))?
-        .len()
-        == 0
-    {
-        writeln!(file, "{WAL_HEADER_PREFIX}").map_err(|error| io_error(path, &error))?;
+        .len();
+    let mut frame = String::new();
+    if length == 0 {
+        frame = format!("{WAL_HEADER_PREFIX}\n");
     }
-    writeln!(file, "{} {json}", crc32_hex(json.as_bytes()))
-        .map_err(|error| io_error(path, &error))?;
-    file.sync_all().map_err(|error| io_error(path, &error))?;
+    frame.push_str(&format!("{} {json}\n", crc32_hex(json.as_bytes())));
+    if let Err(error) = file
+        .write_all(frame.as_bytes())
+        .and_then(|()| file.sync_all())
+    {
+        // The caller is told this failed and may retry, so leave no partial
+        // or duplicate frame behind for the retry to land on.
+        let _ = file.set_len(length).and_then(|()| file.sync_all());
+        return Err(io_error(path, &error));
+    }
     sync_parent_best_effort(path);
     Ok(())
 }
@@ -478,8 +485,10 @@ pub struct Recovered {
 
 /// Recover the newest valid checkpoint and fold a matching WAL delta onto it.
 ///
-/// A WAL from an older or otherwise different epoch is superseded by the
-/// manifest-committed checkpoint and is removed without replay.
+/// A WAL from an older epoch is superseded by the manifest-committed
+/// checkpoint and is removed without replay. A WAL from a newer epoch means
+/// the checkpoint it extends could not be read: that is reported, and the WAL
+/// is kept, because it is the only copy of those changes.
 pub fn recover(paths: &StorePaths) -> Result<Recovered> {
     let (mut snapshot, checkpoint_source) = load_checkpoint_with_source(paths)?;
     let checkpoint_epoch = checkpoint_source.epoch();
@@ -500,7 +509,16 @@ pub fn recover(paths: &StorePaths) -> Result<Recovered> {
     }
 
     let wal = Wal::read(&path)?;
-    if wal.base_epoch != checkpoint_epoch {
+    if wal.base_epoch > checkpoint_epoch {
+        return Err(WalError::Corruption {
+            line: None,
+            reason: format!(
+                "the WAL extends checkpoint {}, but the newest readable checkpoint is {checkpoint_epoch}",
+                wal.base_epoch
+            ),
+        });
+    }
+    if wal.base_epoch < checkpoint_epoch {
         std::fs::remove_file(&path).map_err(|error| io_error(&path, &error))?;
         return Ok(Recovered {
             snapshot,

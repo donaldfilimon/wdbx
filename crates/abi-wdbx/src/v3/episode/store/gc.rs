@@ -725,8 +725,12 @@ impl EpisodeStore {
         file.sync_all().map_err(|_| EpisodeStoreError::Io)?;
         drop(file);
         fs::rename(&temp_path, &ledger_path).map_err(|_| EpisodeStoreError::Io)?;
+        // Until it is reopened, `self.ledger` is the unlinked old file: an
+        // append there would be acknowledged and then lost.
+        self.poisoned = true;
         sync_directory(&directory)?;
         self.ledger = owner_file(&ledger_path)?;
+        self.poisoned = false;
         Ok(())
     }
 }

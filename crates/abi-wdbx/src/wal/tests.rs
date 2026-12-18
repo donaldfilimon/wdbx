@@ -299,3 +299,18 @@ fn checkpoint_resets_wal_to_the_new_epoch() {
     assert_eq!(wal.base_epoch, 0);
     assert_eq!(wal.len(), 0);
 }
+
+#[test]
+fn a_wal_whose_checkpoint_is_unreadable_is_kept_and_reported() {
+    let fixture = Fixture::new("abi_wal_newer");
+    let mut snapshot = Snapshot::new();
+    snapshot.kv.insert("old".to_string(), "1".to_string());
+    crate::persistence::flush(&fixture.paths(), &snapshot).expect("epoch 0");
+    let newest = crate::persistence::flush(&fixture.paths(), &snapshot).expect("epoch 1");
+    create_with_epoch(fixture.wal(), newest).expect("wal");
+    append_kv(fixture.wal(), "only-copy", "here").expect("delta");
+    std::fs::write(fixture.paths().segment(newest), b"damaged").expect("damage");
+
+    assert!(recover(&fixture.paths()).is_err());
+    assert_eq!(Wal::read(fixture.wal()).expect("kept").len(), 1);
+}

@@ -74,6 +74,9 @@ pub struct V2Store {
     next_sequence: u64,
     snapshot: Arc<V2Snapshot>,
     security: ObjectSecurity,
+    /// A commit failed part-way: its bytes may already be in this writer's
+    /// journal, so the sequence it used must never be used again.
+    journal_suspect: bool,
     _lease: lease::WriterLease,
 }
 
@@ -123,6 +126,7 @@ impl V2Store {
             next_sequence: 1,
             snapshot,
             security,
+            journal_suspect: false,
             _lease: lease,
         })
     }
@@ -141,6 +145,13 @@ impl V2Store {
 
     /// Rescan all journals and atomically replace the in-process view.
     pub fn refresh(&mut self) -> Result<(), V2Error> {
+        if self.journal_suspect {
+            // Carry on as a new writer with an empty journal of its own.
+            let writer_id = Uuid::new_v4();
+            self._lease = lease::acquire_writer_lease(&self.root, writer_id)?;
+            self.writer_id = writer_id;
+            self.journal_suspect = false;
+        }
         self.snapshot = Arc::new(recover(&self.root, &self.security)?);
         self.next_sequence = self
             .snapshot
@@ -200,13 +211,16 @@ impl V2Store {
             transaction_id,
             transaction_hash: hash,
         });
+        let object_id = begin_object_id(&frames)?;
+        self.journal_suspect = true;
         append_journal_object(
             &self.object_journal_path(),
-            &begin_object_id(&frames)?,
+            &object_id,
             &frames,
             &self.security,
         )?;
         atomic_write(&self.head_path(self.next_sequence), b"committed\n")?;
+        self.journal_suspect = false;
         self.next_sequence = self.next_sequence.saturating_add(1);
         self.refresh()?;
         Ok(transaction_id)
@@ -438,6 +452,7 @@ fn append_journal_object(
         line: 0,
         reason: "journal object length overflow".into(),
     })?;
+    let created = !path.exists();
     let mut file = OpenOptions::new()
         .create(true)
         .append(true)
@@ -446,7 +461,11 @@ fn append_journal_object(
     file.write_all(&length.to_be_bytes())
         .and_then(|()| file.write_all(&encoded))
         .map_err(|error| io_error(path, &error))?;
-    file.sync_all().map_err(|error| io_error(path, &error))
+    file.sync_all().map_err(|error| io_error(path, &error))?;
+    if created {
+        sync_parent(path)?;
+    }
+    Ok(())
 }
 
 /// Recover an existing v2 root without creating, locking, or rewriting any file.
@@ -827,7 +846,22 @@ fn atomic_write(path: &Path, bytes: &[u8]) -> Result<(), V2Error> {
             .map_err(|error| io_error(&temp, &error))?;
         file.sync_all().map_err(|error| io_error(&temp, &error))?;
     }
-    std::fs::rename(&temp, path).map_err(|error| io_error(path, &error))
+    std::fs::rename(&temp, path).map_err(|error| io_error(path, &error))?;
+    sync_parent(path)
+}
+
+/// Make a new directory entry durable: without this a crash can forget the
+/// file although its contents were synchronized.
+fn sync_parent(path: &Path) -> Result<(), V2Error> {
+    #[cfg(unix)]
+    if let Some(parent) = path.parent() {
+        std::fs::File::open(parent)
+            .and_then(|directory| directory.sync_all())
+            .map_err(|error| io_error(parent, &error))?;
+    }
+    #[cfg(not(unix))]
+    let _ = path;
+    Ok(())
 }
 
 fn io_error(path: &Path, error: &std::io::Error) -> V2Error {
