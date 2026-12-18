@@ -776,3 +776,96 @@ fn tombstone_never_resurrected_after_each_row() {
         assert_not_resurrected(row, &mut reopened, &finished.erased, "b");
     }
 }
+
+fn policy_without_ttl() -> StorePolicy {
+    let mut policy = policy();
+    policy
+        .guilds
+        .get_mut(GUILD)
+        .expect("guild")
+        .retention_ttl_ms = None;
+    policy
+}
+
+#[test]
+fn retry_without_ttl_cannot_inherit_an_orphan_deadline() {
+    let scratch = Scratch::new();
+    let root = scratch.path();
+    let (erased, original_ms) = base(root);
+    let before = store_bytes(root);
+    let mut event = memory("ttl_target", operational(3));
+    let orphan = append(&mut open(root), event.clone());
+    let crash = with(
+        &before,
+        RETENTION_FILE,
+        file(&store_bytes(root), RETENTION_FILE),
+    );
+    write_state(root, &crash);
+
+    let mut store = EpisodeStore::open(root, policy_without_ttl()).expect("no TTL");
+    assert!(store.retention_state(GUILD, &orphan).unwrap().is_none());
+    assert!(matches!(
+        store.decide_write(&event),
+        Err(EpisodeStoreError::StaleBinding)
+    ));
+    assert!(matches!(
+        rejected(&mut store, &event),
+        EpisodeStoreError::StaleBinding
+    ));
+    assert_eq!(store_bytes(root), crash, "refusal writes nothing");
+
+    // A new request can use the same operation, and does not become due
+    // even if the host enables a TTL again on the next open.
+    event.request_id = "new_request".into();
+    let fresh = append(&mut store, event);
+    assert_ne!(fresh, orphan);
+    assert_eq!(
+        file(&store_bytes(root), RETENTION_FILE),
+        file(&crash, RETENTION_FILE)
+    );
+    let check = |store: &EpisodeStore| {
+        assert_eq!(deadline(store, &erased), Some(original_ms));
+        let state = store
+            .retention_state(GUILD, &fresh)
+            .unwrap()
+            .expect("admitted");
+        assert_eq!(state.expires_at, None);
+        assert!(!state.expired);
+        assert_eq!(
+            store.due_expirations(GUILD, u64::MAX).unwrap(),
+            [] as [[u8; 32]; 0]
+        );
+        assert_eq!(
+            store.expiry_writes(GUILD, u64::MAX, "exp", "op").unwrap(),
+            [] as [EpisodeWrite; 0]
+        );
+    };
+    check(&store);
+    drop(store);
+    check(&open(root));
+}
+
+#[test]
+fn replay_of_a_reclaimed_candidate_cannot_rebind_its_deadline() {
+    let run = collection();
+    let scratch = Scratch::new();
+    let root = scratch.path();
+    write_state(root, &run.uninterrupted);
+    // Exactly the payload-bearing write from base(), now absent from
+    // the ledger. Its admission and tombstone are still authoritative.
+    let replay = memory("erased", operational(2));
+    for binding in [policy(), policy_without_ttl()] {
+        let mut store = EpisodeStore::open(root, binding).expect("reopen after collection");
+        assert!(store.find_receipt(GUILD, &run.erased).unwrap().is_none());
+        assert!(matches!(
+            store.decide_write(&replay),
+            Err(EpisodeStoreError::Replay)
+        ));
+        assert!(matches!(
+            rejected(&mut store, &replay),
+            EpisodeStoreError::Replay
+        ));
+        assert_eq!(deadline(&store, &run.erased), Some(run.now_ms));
+        assert_eq!(store_bytes(root), run.uninterrupted);
+    }
+}

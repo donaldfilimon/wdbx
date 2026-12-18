@@ -472,8 +472,8 @@ impl EpisodeStore {
     /// The retention index has a ceiling of its own, and this check accounts
     /// for it: a TTL-bound candidate adds one line to the retention sidecar
     /// before it reaches the ledger, and that line is charged here, before
-    /// it is written. Without this the decision and the preview could admit
-    /// a write the append path refuses when the sidecar is full.
+    /// it is written. The projection also checks that a previous admission
+    /// or an interrupted write cannot supply this record's deadline.
     pub(super) fn check_quotas(
         &self,
         record: &StoredRecord,
@@ -513,29 +513,48 @@ impl EpisodeStore {
         {
             return Err(EpisodeStoreError::StorageBudget);
         }
-        // The retention sidecar has the same whole-ledger ceiling, and this
-        // write would add one line to it. The line is charged at its
-        // greatest possible size, so the check is an upper bound: the
-        // append path can never refuse a line this check admitted.
-        if let Some(projected) = self.projected_retention_bytes(record)
-            && projected > MAX_LEDGER_BYTES
+        self.check_retention_index(record)
+    }
+
+    /// A new admission must either bind its own deadline or have no
+    /// retention stamp. Historical replay still uses the original stamps.
+    fn check_retention_index(&self, record: &StoredRecord) -> Result<(), EpisodeStoreError> {
+        if !matches!(record.event, EpisodeEvent::MemoryCandidate { .. }) {
+            return Ok(());
+        }
+        let digest = &record.episode_digest;
+        // Collection removes the original request and operation from the
+        // ledger, but the reclaimed index still proves this exact admission.
+        // Never append it again or replace its original retention stamp.
+        if self
+            .state
+            .memories
+            .get(&record.guild_ref)
+            .is_some_and(|memories| memories.admitted.contains_key(digest))
         {
+            return Err(EpisodeStoreError::Replay);
+        }
+
+        // A crash can leave a synced stamp without its ledger line. A retry
+        // with a TTL appends a new stamp (last wins). Without a TTL, the old
+        // stamp would become the new record's deadline both live and on
+        // reopen. Require a fresh request identity under the new policy.
+        if self.retention_deadline(record).is_none() {
+            if self.retention.deadline(digest).is_some() {
+                return Err(EpisodeStoreError::StaleBinding);
+            }
+            return Ok(());
+        }
+
+        // Charge the widest possible stamp, just as the append path does.
+        let projected = self
+            .retention
+            .byte_len()
+            .saturating_add(super::expiry::max_stamp_line_bytes());
+        if projected > MAX_LEDGER_BYTES {
             return Err(EpisodeStoreError::StorageBudget);
         }
         Ok(())
-    }
-
-    /// The number of bytes the retention index would hold after this write.
-    ///
-    /// `None` when the write binds no deadline: a `durable` candidate, a
-    /// `forgets` tombstone, a guild without a TTL, or an unreadable clock.
-    fn projected_retention_bytes(&self, record: &StoredRecord) -> Option<u64> {
-        self.retention_deadline(record)?;
-        Some(
-            self.retention
-                .byte_len()
-                .saturating_add(super::expiry::max_stamp_line_bytes()),
-        )
     }
 }
 
