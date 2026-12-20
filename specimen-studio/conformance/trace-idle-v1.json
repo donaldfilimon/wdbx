@@ -1,0 +1,217 @@
+{
+  "version": 1,
+  "S18": {
+    "input": "shore report",
+    "nodes": [
+      {
+        "ref": "sensor",
+        "type": "pattern",
+        "name": "sensor",
+        "tone": "neutral",
+        "jitter": true,
+        "contextId": "",
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "strength": 5,
+        "resolution": "low",
+        "patternId": "text-v2:low:e6e841e0ba8b39e92920dcdf",
+        "entries": [
+          {
+            "id": "sensorentry",
+            "pattern": "shore report",
+            "alternatives": [
+              {
+                "id": "sensor0",
+                "action": "&recall(&current_input)",
+                "weight": 1,
+                "inhibition": "",
+                "remixed": false
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "base": [
+      {
+        "ref": "collision",
+        "text": "report shore",
+        "patternId": "text-v2:low:e6e841e0ba8b39e92920dcdf",
+        "subsystem": "dictionary",
+        "value": "wrong order",
+        "resourceId": "",
+        "valence": 0,
+        "intensity": 0
+      },
+      {
+        "ref": "a",
+        "text": "shore report",
+        "patternId": "text-v2:low:e6e841e0ba8b39e92920dcdf",
+        "subsystem": "dictionary",
+        "value": "a calm day",
+        "resourceId": "",
+        "valence": 0,
+        "intensity": 0
+      },
+      {
+        "ref": "charge",
+        "text": "hor",
+        "patternId": "text-v2:low:b5a0436632fa90b09608b3ec",
+        "subsystem": "chargebook",
+        "value": "gale",
+        "resourceId": "",
+        "valence": 0.5,
+        "intensity": 0
+      },
+      {
+        "ref": "alias",
+        "text": "por",
+        "patternId": "text-v2:low:3ea6bc47a6277afef178e3a2",
+        "subsystem": "thesaurus",
+        "value": "abc",
+        "resourceId": "",
+        "valence": 0,
+        "intensity": 0
+      }
+    ],
+    "decoy": {
+      "ref": "decoy",
+      "text": "unrelated",
+      "patternId": "text-v2:low:c2703a7ddf6c74b39505339a",
+      "subsystem": "thesaurus",
+      "value": "not a hit",
+      "resourceId": "",
+      "valence": -1,
+      "intensity": 0
+    },
+    "sizes": [0, 1, 2, 4, 1024],
+    "expected": [
+      [0, 0, 1, [], 0],
+      [1, 2, 1, [], 0],
+      [2, 4, 1, ["a"], 0],
+      [4, 6, 1, ["a"], 0.1],
+      [1024, 6, 1, ["a"], 0.1]
+    ]
+  },
+  "S37": {
+    "nodes": [
+      {
+        "ref": "w",
+        "type": "pattern",
+        "name": "w",
+        "tone": "neutral",
+        "jitter": true,
+        "contextId": "",
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "strength": 3,
+        "resolution": "high",
+        "patternId": "text-v2:high:7644e4c289bdc72e4dda3bbb",
+        "entries": [
+          {
+            "id": "wentry",
+            "pattern": "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty",
+            "alternatives": [
+              {
+                "id": "w4",
+                "action": "stable reply number 4",
+                "weight": 1,
+                "inhibition": "",
+                "remixed": false
+              },
+              {
+                "id": "w2",
+                "action": "stable reply number 2",
+                "weight": 1,
+                "inhibition": "",
+                "remixed": false
+              },
+              {
+                "id": "w0",
+                "action": "one two alpha beta one two gamma delta together in this place",
+                "weight": 1,
+                "inhibition": "",
+                "remixed": false
+              },
+              {
+                "id": "w3",
+                "action": "stable reply number 3",
+                "weight": 1,
+                "inhibition": "",
+                "remixed": false
+              },
+              {
+                "id": "w1",
+                "action": "stable reply number 1",
+                "weight": 1,
+                "inhibition": "",
+                "remixed": false
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "ref": "d",
+        "type": "pattern",
+        "name": "d",
+        "tone": "neutral",
+        "jitter": true,
+        "contextId": "",
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "strength": 8,
+        "resolution": "high",
+        "patternId": "text-v2:high:5985b0b228efb30f6f18eb10",
+        "entries": [
+          {
+            "id": "dentry",
+            "pattern": "one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty extra",
+            "alternatives": [
+              {
+                "id": "d3",
+                "action": "stable reply number 3",
+                "weight": 1,
+                "inhibition": "",
+                "remixed": false
+              },
+              {
+                "id": "d1",
+                "action": "stable reply number 1",
+                "weight": 1,
+                "inhibition": "",
+                "remixed": false
+              },
+              {
+                "id": "d2",
+                "action": "stable reply number 2",
+                "weight": 1,
+                "inhibition": "",
+                "remixed": false
+              },
+              {
+                "id": "d0",
+                "action": "one two alpha epsilon one two gamma zeta together in this place",
+                "weight": 1,
+                "inhibition": "",
+                "remixed": false
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "min": 60,
+    "max": 120,
+    "draws": [0, 0.49, 0.5, 0.5, 0.999999, 0.49, 0.25, 0.8, 0.15],
+    "schedule": [
+      [60000, "phagy"],
+      [90000, "mutation"],
+      [120000, "phagy"],
+      [75000, "mutation"]
+    ],
+    "expected": [
+      ["PHAGY completed", 5, 0],
+      ["Markov remix committed", 4, 1],
+      ["PHAGY completed", 4, 1],
+      ["Mutation scan completed", 4, 1]
+    ]
+  }
+}

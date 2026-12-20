@@ -552,6 +552,9 @@ fn main() {
 }
 
 #[cfg(test)]
+mod trace_idle;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::sync::atomic::{AtomicBool, Ordering};
