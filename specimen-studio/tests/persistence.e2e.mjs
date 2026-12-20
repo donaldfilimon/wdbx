@@ -1,0 +1,290 @@
+// Exercise the real Studio page and its IndexedDB through cold Chrome launches.
+// Route the built application in process. No preview port or external service.
+import { chromium, expect } from '@playwright/test';
+import assert from 'node:assert/strict';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { parseArgs } from 'node:util';
+import { storedWorkspace } from './stored-workspace.mjs';
+
+const {
+  values: { profile, screenshot },
+} = parseArgs({
+  options: { profile: { type: 'string' }, screenshot: { type: 'string' } },
+});
+assert(
+  profile,
+  'Pass --profile <scratch directory> for disposable child profiles',
+);
+const origin = 'http://127.0.0.1';
+const unexpected = [];
+const modules = new Set();
+globalThis.fetch = async () => {
+  throw Error('No network access in the offline Studio replay');
+};
+const server = (await import('../dist/server/index.js')).default;
+async function routeStudio(route) {
+  const req = route.request();
+  const url = new URL(req.url());
+  const path = url.pathname;
+  if (url.origin !== origin || req.method() !== 'GET') {
+    unexpected.push(path);
+    return route.abort();
+  }
+  if (path.startsWith('/_next/static/') || path === '/favicon.svg') {
+    if (path.endsWith('.wasm')) modules.add(path);
+    return route.fulfill({ path: 'dist/client' + path });
+  }
+  if (path === '/' || path === '/index.rsc') {
+    const res = await server.fetch(
+      new Request(req.url(), { headers: req.headers() }),
+      {},
+      { waitUntil: (p) => p.catch((error) => unexpected.push(error.message)) },
+    );
+    return route.fulfill({
+      status: res.status,
+      headers: Object.fromEntries(res.headers),
+      body: Buffer.from(await res.arrayBuffer()),
+    });
+  }
+  unexpected.push(path);
+  return route.abort();
+}
+const root = await mkdtemp(join(profile, 'cold-studio-'));
+const savedName = 'Harbor notebook';
+const prompt = 'harbor beacon';
+const answer = 'Two amber lights above the west jetty.';
+const nodeName = 'West jetty';
+const button = (page, name) => page.getByRole('button', { name, exact: true });
+const field = (page, name) => page.getByLabel(name, { exact: true });
+const stored = (page) =>
+  page.getByText('Stored on this device', { exact: true });
+const panel = (page, view) =>
+  page
+    .locator('nav[aria-label="Main navigation"] a[href="?view=' + view + '"]')
+    .click();
+const settings = (page) => page.locator('a[href="?view=settings"]').click();
+
+async function launch(name, phase, exercise) {
+  modules.clear();
+  const context = await chromium.launchPersistentContext(join(root, name), {
+    channel: 'chrome',
+    headless: true,
+    offline: true,
+    serviceWorkers: 'block',
+    viewport: { width: 1728, height: 1200 },
+    reducedMotion: 'reduce',
+  });
+  const errors = [];
+  try {
+    await context.route('**/*', routeStudio);
+    const page = context.pages()[0] ?? (await context.newPage());
+    page.setDefaultTimeout(10000);
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') errors.push(msg.text().slice(0, 180));
+    });
+    await page.goto(origin);
+    await expect(stored(page)).toBeVisible({ timeout: 15000 });
+    const result = await exercise(page);
+    const wasm = [...modules].filter((path) =>
+      /\/specimen_wasm\.[\w-]+\.wasm$/.test(path),
+    );
+    assert.equal(wasm.length, 1, 'Expected the built Studio WASM module');
+    const built = await readFile('dist/client' + wasm[0]);
+    const current = await readFile('lib/specimen/wasm/specimen_wasm.wasm');
+    assert.ok(built.equals(current), 'Rebuild Studio after changing WASM');
+    assert.deepEqual(errors, []);
+    assert.deepEqual(unexpected, []);
+    console.log('cold-studio-v1', phase, context.browser().version());
+    return result;
+  } catch (e) {
+    console.error('Studio phase', phase, { errors, unexpected });
+    throw e;
+  } finally {
+    await context.close();
+  }
+}
+
+async function fresh(page) {
+  await expect(page.locator('.specimen-name')).toContainText('Specimen 001');
+  await expect
+    .poll(async () => (await storedWorkspace(page)).active?.name)
+    .toBe('Specimen 001');
+  const state = await storedWorkspace(page);
+  assert.equal(state.active.history.length, 0);
+  assert(!state.active.nodes.some((n) => n.name === nodeName));
+  return state;
+}
+async function run(page) {
+  await field(page, 'Prompt your specimen').fill(prompt);
+  await button(page, 'Run cycle').click();
+  await expect
+    .poll(() =>
+      page
+        .workers()
+        .some((w) =>
+          /^\/_next\/static\/kernel-worker-[\w-]+\.js$/.test(
+            new URL(w.url()).pathname,
+          ),
+        ),
+    )
+    .toBe(true);
+}
+async function teach(page) {
+  const initial = await fresh(page);
+  await settings(page);
+  await field(page, 'Specimen name').fill(savedName);
+  await field(page, 'Vote threshold').fill('70');
+  await button(page, 'Save settings').click();
+  await expect(page.locator('.toast')).toContainText('Settings saved');
+  await panel(page, 'nodes');
+  await button(page, 'Add pattern').click();
+  await field(page, 'Node name').fill(nodeName);
+  await field(page, 'Original pattern').fill(prompt);
+  await field(page, 'Response or action').fill(answer);
+  await button(page, 'Teach pattern').click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await panel(page, 'studio');
+  await expect(page.locator('.specimen-name')).toContainText(savedName);
+  await run(page);
+  await expect(page.locator('.answer-text')).toHaveText(answer);
+  await expect
+    .poll(async () => (await storedWorkspace(page)).active.history.length)
+    .toBe(1);
+  await expect(stored(page)).toBeVisible();
+  const saved = await storedWorkspace(page);
+  const active = saved.active;
+  assert.equal(active.name, savedName);
+  assert.equal(active.settings.voteThreshold, 70);
+  assert.equal(active.nodes.length, initial.active.nodes.length + 1);
+  const learned = active.nodes.find((n) => n.name === nodeName);
+  assert.equal(learned.entries[0].pattern, prompt);
+  assert.equal(learned.entries[0].alternatives[0].action, answer);
+  assert.equal(active.history[0].input, prompt);
+  assert.equal(active.history[0].segments[0].text, answer);
+  assert.deepEqual(active.history[0].segments[0].contributors, [learned.ref]);
+  assert.deepEqual(saved.network, initial.network);
+  console.log(
+    'saved',
+    active.name,
+    initial.active.nodes.length,
+    active.nodes.length,
+    active.history.length,
+  );
+  return saved;
+}
+
+async function verifySaved(page, expected) {
+  await expect(page.locator('.specimen-name')).toContainText(savedName);
+  await expect(page.locator('.answer-text')).toHaveText(answer);
+  await expect(stored(page)).toBeVisible();
+  assert.deepEqual(await storedWorkspace(page), expected);
+}
+
+async function rejectAndDiscard(page, saved) {
+  await verifySaved(page, saved);
+  await button(page, 'Inspect ' + nodeName).click();
+  const inspector = page.locator('.inspector');
+  await expect(
+    inspector.getByRole('heading', { name: nodeName, exact: true }),
+  ).toBeVisible();
+  await expect(inspector).toContainText(prompt);
+  await expect(inspector).toContainText(answer);
+  const image = screenshot
+    ? await page.screenshot({ animations: 'disabled' })
+    : undefined;
+  await settings(page);
+  const name = field(page, 'Specimen name');
+  const initial = field(page, 'Initial strength');
+  const maximum = field(page, 'Maximum strength');
+  await expect(name).toHaveValue(savedName);
+  await expect(field(page, 'Vote threshold')).toHaveValue('70');
+  await name.fill('Draft lighthouse');
+  await initial.fill('91');
+  await maximum.fill('12');
+  await button(page, 'Save settings').click();
+  await expect(page.getByRole('alert')).toContainText(
+    'Initial strength cannot exceed maximum strength.',
+  );
+  await expect(name).toHaveValue('Draft lighthouse');
+  assert.deepEqual(await storedWorkspace(page), saved);
+  await button(page, 'Dismiss error').click();
+  await button(page, 'Discard changes').click();
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await expect(name).toHaveValue(savedName);
+  await expect(initial).toHaveValue(
+    String(saved.active.settings.initialStrength),
+  );
+  await expect(maximum).toHaveValue(String(saved.active.settings.maxStrength));
+  await panel(page, 'studio');
+  await verifySaved(page, saved);
+  return image;
+}
+
+async function independent(page, saved) {
+  const clean = await fresh(page);
+  assert.equal(clean.active.nodes.length, saved.active.nodes.length - 1);
+  assert.notEqual(clean.active.settings.voteThreshold, 70);
+  await expect(page.locator('.answer-text')).toHaveCount(0);
+  await run(page);
+  await expect(page.locator('.unmatched-help')).toBeVisible();
+  await expect
+    .poll(async () => (await storedWorkspace(page)).active.history.length)
+    .toBe(1);
+  const other = await storedWorkspace(page);
+  assert.equal(other.active.history[0].status, 'unmatched');
+  assert.equal(other.active.history[0].input, prompt);
+  assert.deepEqual(other.active.history[0].votes, []);
+  assert.ok(!JSON.stringify(other).includes(answer));
+  console.log(
+    'independent',
+    clean.active.name,
+    clean.active.nodes.length,
+    clean.active.history.length,
+    'same prompt unmatched',
+  );
+}
+
+async function repeat(page, saved) {
+  await verifySaved(page, saved);
+  await run(page);
+  await expect
+    .poll(async () => (await storedWorkspace(page)).active.history.length)
+    .toBe(2);
+  await expect(page.locator('.answer-text')).toHaveText(answer);
+  const current = await storedWorkspace(page);
+  const [first, second] = current.active.history;
+  assert.deepEqual(first, saved.active.history[0]);
+  assert.notEqual(first.id, second.id);
+  assert.equal(second.input, prompt);
+  assert.equal(second.segments[0].text, answer);
+  assert.deepEqual(
+    second.segments[0].contributors,
+    first.segments[0].contributors,
+  );
+  assert.deepEqual(current.network, saved.network);
+  console.log(
+    'reopened',
+    current.active.name,
+    current.active.nodes.length,
+    current.active.history.length,
+    second.segments[0].text,
+  );
+}
+
+try {
+  const saved = await launch('saved', 'teach', teach);
+  const image = await launch('saved', 'restored and refused', (page) =>
+    rejectAndDiscard(page, saved),
+  );
+  await launch('independent', 'independent', (page) =>
+    independent(page, saved),
+  );
+  await launch('saved', 'reopened after discard', (page) =>
+    repeat(page, saved),
+  );
+  if (image) await writeFile(screenshot, image, { flag: 'wx' });
+} finally {
+  await rm(root, { recursive: true, force: true });
+}
