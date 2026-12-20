@@ -1,0 +1,157 @@
+{
+  "format": "wdbx-studio-cycle-review-v1",
+  "status": "proposed",
+  "independent_review": null,
+  "qualification": "open/C0/unknown",
+  "source": "87fe0ac7cd69f5fb5b8433ba238b1a381e939969",
+  "tree": "c5d53c7669a57ea615b0036c3d6fefe355af7cfe",
+  "input_roots": [
+    ".cargo",
+    "Cargo.toml",
+    "Cargo.lock",
+    "rust-toolchain.toml",
+    "crates/abi-compute",
+    "specimen-studio/.cargo",
+    "specimen-studio/Cargo.toml",
+    "specimen-studio/Cargo.lock",
+    "specimen-studio/rust-toolchain.toml",
+    "specimen-studio/bun.lock",
+    "specimen-studio/package.json",
+    "specimen-studio/scripts/pinned-cargo.sh",
+    "specimen-studio/scripts/build-wasm.sh",
+    "specimen-studio/native/specimen-wasm",
+    "specimen-studio/native/specimen-kernel",
+    "specimen-studio/conformance/cycle-parity-v1.json",
+    "specimen-studio/conformance/starter.json",
+    "specimen-studio/tests/cycle-parity.test.js"
+  ],
+  "input_count": 134,
+  "input_sha256": "52c81bfdbbef737149647f9f0b693c5314b25a4b22f7b65842a0b30561d286a4",
+  "register_sha256": "57ec93fa8077833886b6f5a73b90f3394d365fe1c7020987c746dd39e54274c2",
+  "environment": {
+    "host": "Darwin 27.3.0 arm64",
+    "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+    "compiler_host": "aarch64-apple-darwin",
+    "cargo": "cargo 1.99.1 (5f94df478 2026-08-27)",
+    "bun": "1.4.6-canary.1+eb788fcfe",
+    "wasm_target": "wasm32-unknown-unknown",
+    "jobs": 1,
+    "test_threads": 1,
+    "cargo_offline": true
+  },
+  "runs": {
+    "native": {
+      "receipt": "20261220-012341-54988.log",
+      "sha256": "b4f86d561394781f1e422787d22fe8b627d5089edd9b9c3a76d48b7e0775a2d9",
+      "command": "sh scripts/pinned-cargo.sh test --offline --locked -p specimen-wasm --test cycle_parity -- --nocapture --test-threads=1"
+    },
+    "build": {
+      "receipt": "20261220-012344-55090.log",
+      "sha256": "2019553182c98c390cd98fdb774ed0f894c52baef53e12ded383ce48b8a1765e",
+      "command": "bun run build:wasm"
+    },
+    "wasm": {
+      "receipt": "20261220-012345-55117.log",
+      "sha256": "d00468c0e17021b01836dfbe1d529a1ca807cb8a96750c4b3b437d00e98a1b20",
+      "command": "bun test tests/cycle-parity.test.js"
+    }
+  },
+  "artifacts": {
+    "native": "6a807321c6d493e901584aed12ca746fe1e8ccac6d0bd505d7fc46504db79779",
+    "wasm": "297aad4e6c0bf635ef19bf888648beddf222094ab6af39ee990545f15a8c8990"
+  },
+  "cases": {
+    "S16": {
+      "native": "s16_cycle_parity",
+      "wasm": "S16 cycle parity on the WASM command ABI",
+      "projection_sha256": "fe201bad5b10cab6606efede6cdcf0f6d5bc61611ddce0cf1ee96c8517afaaec",
+      "observed_rows": [
+        [
+          "dav",
+          [
+            "v",
+            "a"
+          ],
+          "lamp lit / light house: lamp lit\n\nshore report: calm waves",
+          [
+            "sensor"
+          ]
+        ],
+        [
+          "vad",
+          [
+            "v",
+            "a"
+          ],
+          "lamp lit / light house: lamp lit\n\nshore report: calm waves",
+          [
+            "sensor"
+          ]
+        ],
+        [
+          "da",
+          [
+            "a"
+          ],
+          "No matching supporting resource. / shore report: calm waves",
+          [
+            "sensor"
+          ]
+        ],
+        [
+          "vd",
+          [
+            "v"
+          ],
+          "lamp lit / light house: lamp lit",
+          [
+            "sensor"
+          ]
+        ],
+        [
+          "d",
+          [],
+          "No matching supporting resource. / No relevant stored memory.",
+          [
+            "sensor"
+          ]
+        ]
+      ]
+    },
+    "S28": {
+      "native": "s28_cycle_parity",
+      "wasm": "S28 cycle parity on the WASM command ABI",
+      "projection_sha256": "6486b4e92c123d63ec541ec3036c4f5fcda9d80db345a66f1dbf0dbfad8b9a75",
+      "observed_rows": [
+        [
+          true,
+          1,
+          9,
+          true,
+          "Invalid"
+        ],
+        [
+          true,
+          42,
+          10,
+          false,
+          "Invalid"
+        ],
+        [
+          false,
+          1,
+          9,
+          true,
+          "Invalid"
+        ],
+        [
+          false,
+          42,
+          10,
+          false,
+          "Invalid"
+        ]
+      ]
+    }
+  }
+}
