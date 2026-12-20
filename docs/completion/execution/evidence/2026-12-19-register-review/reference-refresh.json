@@ -1,0 +1,426 @@
+{
+  "recorded_date": "2026-12-19",
+  "scope": "Current execution references only. All 163 requirements remain open at C0 with unknown test results and unqualified mappings.",
+  "prior_source": "1db5a172ba7409f360627197ec9f49f056a37231",
+  "reviewed_source": "4bbc16a4506f68979e051583ba9336ec54b16e82",
+  "prior_register_sha256": "d410ccf44c2f8fce42254ce4bef2f3597a8102f2bab4ebf8769a576186835745",
+  "reviewed_register_sha256": "c0ff94e43da5234d26023fa6edd4eb8012e625ac93b9be3ad120da8aafc913a4",
+  "review": "An independent source review checked each changed path and the retained mappings. The integrating reviewer compared Git blobs, counts and section identities. No frozen contract, mapping, historical audit, prior receipt, review, disposition, qualification plan or blocker changed.",
+  "measured_reference_rows": {
+    "inspected": 77,
+    "implementation": 44,
+    "artifacts": 5,
+    "tests": 46
+  },
+  "measured_requirements": {
+    "local_gap": 10,
+    "candidate": 87
+  },
+  "changes": [
+    {
+      "path": "Cargo.toml",
+      "prior_sha256": "174781fe0cf6ac159b5debf60134d9a61c6ee24cb02c272e1de451551f275a2a",
+      "current_sha256": "49573580a5610b89f63d05e4a600f0568b5c81b3f47e2cfe7f808f291a58c1d1",
+      "updated_reference_rows": 1,
+      "sections": {
+        "inspected": [
+          "G12"
+        ]
+      },
+      "commits": [
+        "897fc2d3a188c7954c0b706c7b99a89b24a19a83",
+        "38f976bd8e1c90988802270184f5f4a803b06b73",
+        "85ee81f7e1ec9f55004b08f041e053831d85e852",
+        "70f17ad84e536f6384238dd05f18227b8f1d736c"
+      ],
+      "review": "Dependency versions moved. The G12 inspection still covers the same workspace, Rust and lint constraints."
+    },
+    {
+      "path": "crates/abi-wdbx/src/v2.rs",
+      "prior_sha256": "80e50d5537e148d0f6b36842881764c29f0ee3921c98cd7fb906e91c8fe62759",
+      "current_sha256": "b50e9f4537cdd0e1e8f80f9d53d116e94a380ba26e2e8e4d91874ce6d6dcfd6a",
+      "updated_reference_rows": 2,
+      "sections": {
+        "implementation": [
+          "G03"
+        ],
+        "inspected": [
+          "G03"
+        ]
+      },
+      "commits": [
+        "2c8de384802e63d5b0574f647b828a311f36e588"
+      ],
+      "review": "Writer replacement after a failed publish and Unix parent sync preserve the G03 data model and ordering."
+    },
+    {
+      "path": "crates/abi-wdbx/src/v3/complete_episode/facade.rs",
+      "prior_sha256": "593b2b1c35a9fd3df489639be9911bcc1e8772eb4d66aebb6e7ad240bd70e6c3",
+      "current_sha256": "fd52e99729192ebbc3615bb35f8f9b22f5511920fe0c8d9b83df1730f98e8c0e",
+      "updated_reference_rows": 10,
+      "sections": {
+        "implementation": [
+          "P02.01",
+          "P02.02",
+          "P03.04",
+          "C10",
+          "C16"
+        ],
+        "inspected": [
+          "P02.01",
+          "P02.02",
+          "P03.04",
+          "C10",
+          "C16"
+        ]
+      },
+      "commits": [
+        "bfcac5bae6c13eee74c7e42a0f694e4c2be97bb3"
+      ],
+      "review": "Principal-scoped retrieval, receipt, episode and signature-status reads extend the existing facade."
+    },
+    {
+      "path": "crates/abi-wdbx/src/v3/complete_episode/ledger.rs",
+      "prior_sha256": "753a8c400796a70e61d310ce1e86c47509083edb9fe8b4bc096222182b719df0",
+      "current_sha256": "3fe3b3725ee04b2d2cc76cb29c18d038074f692bf18961ec10f449eccc15fcc3",
+      "updated_reference_rows": 10,
+      "sections": {
+        "implementation": [
+          "P02.01",
+          "P02.02",
+          "P03.04",
+          "C10",
+          "C16"
+        ],
+        "inspected": [
+          "P02.01",
+          "P02.02",
+          "P03.04",
+          "C10",
+          "C16"
+        ]
+      },
+      "commits": [
+        "bfcac5bae6c13eee74c7e42a0f694e4c2be97bb3",
+        "fe95195f101e66b2f82e68c58832d9528a9125ee"
+      ],
+      "review": "Scoped visibility and explicit release by the writer process retain the existing ledger layout."
+    },
+    {
+      "path": "crates/abi-wdbx/src/v3/episode/store/query/project.rs",
+      "prior_sha256": "50ba0cdefbcaeb32bf9a6660e7d0da7fc02d49884dc81a9fb1d6886688e86047",
+      "current_sha256": "9008e7ee925ec7ae25f592714a6991df570d0505b36a48bd2b7d0f53273ce1ea",
+      "updated_reference_rows": 29,
+      "sections": {
+        "inspected": [
+          "G05",
+          "P04.01",
+          "P04.02",
+          "C11",
+          "C12",
+          "C13",
+          "C15",
+          "E01",
+          "E02",
+          "E03",
+          "E04",
+          "E05",
+          "E06",
+          "E07",
+          "E08"
+        ],
+        "implementation": [
+          "P04.01",
+          "P04.02",
+          "C11",
+          "C12",
+          "C13",
+          "C15",
+          "E01",
+          "E02",
+          "E03",
+          "E04",
+          "E05",
+          "E06",
+          "E07",
+          "E08"
+        ]
+      },
+      "commits": [
+        "bfcac5bae6c13eee74c7e42a0f694e4c2be97bb3"
+      ],
+      "review": "The new query_for path applies caller context. Existing query projection remains present. G05 is inspection only."
+    },
+    {
+      "path": "crates/abi-wdbx/src/v3/episode/store/validate.rs",
+      "prior_sha256": "7976234aa3a3d82ea30b1498836e1330aa2d09e5914a4cc0014a66be7f2d22b9",
+      "current_sha256": "b8d076a5208e76b1a5a0c0b9e30f061e1467e1e4b8722c65fd8395b7657b0458",
+      "updated_reference_rows": 12,
+      "sections": {
+        "implementation": [
+          "P03.01",
+          "C17",
+          "C18",
+          "C19",
+          "C20",
+          "C21"
+        ],
+        "inspected": [
+          "P03.01",
+          "C17",
+          "C18",
+          "C19",
+          "C20",
+          "C21"
+        ]
+      },
+      "commits": [
+        "97a3e89ea828628fbe967970f02365e805f01123"
+      ],
+      "review": "Replay and stale retention stamp refusal extend admission checks. Retention approval remains open."
+    },
+    {
+      "path": "docs/contracts/README.md",
+      "prior_sha256": "06e4535357e69baa379fc18ff9ee7791406a57965acf7a16783cea3cc2db057a",
+      "current_sha256": "7f52a2543eb3c2a501e8e7052feb12b24275a72c2a97ae42fd87874be5822d34",
+      "updated_reference_rows": 5,
+      "sections": {
+        "artifacts": [
+          "P02.02",
+          "P02.03",
+          "C10",
+          "C11",
+          "E01"
+        ]
+      },
+      "commits": [
+        "bfcac5bae6c13eee74c7e42a0f694e4c2be97bb3"
+      ],
+      "review": "Only the guild-scoped authority row changed. The five artifact references retain their existing roles."
+    },
+    {
+      "path": "specimen-studio/lib/specimen/native.ts",
+      "prior_sha256": "14ae4ce37ff73e2c4c3e81069ca1ea4e1130fff7bb4ff168f799bfd042df3648",
+      "current_sha256": "dd1774430bc939c1f9fe9e22a205800da39fd289984b4fddadfa87ffad38e0be",
+      "updated_reference_rows": 2,
+      "sections": {
+        "implementation": [
+          "P09.02"
+        ],
+        "inspected": [
+          "P09.02"
+        ]
+      },
+      "commits": [
+        "251f4973c8acb9c62d936a900d8687722a493209",
+        "fb8eb3eb8f240e5a3e0c3148dcc3df92c81826ea"
+      ],
+      "review": "Native dispatch now includes a revision-checked paired replacement. The bridge still serves P09.02."
+    },
+    {
+      "path": "specimen-studio/lib/specimen/storage.ts",
+      "prior_sha256": "ab64c091ea3badfb7e37152d2fa3f09444444bf9c529fdf42d373054e592c3b3",
+      "current_sha256": "e2bfce1586e07ddbbf59b0a0744e98a31997da1579fad5db758eb116bcc49c28",
+      "updated_reference_rows": 2,
+      "sections": {
+        "implementation": [
+          "P09.03"
+        ],
+        "inspected": [
+          "P09.03"
+        ]
+      },
+      "commits": [
+        "251f4973c8acb9c62d936a900d8687722a493209",
+        "fb8eb3eb8f240e5a3e0c3148dcc3df92c81826ea"
+      ],
+      "review": "IndexedDB writes can commit a specimen and network together. Abort and clone failures reject."
+    },
+    {
+      "path": "specimen-studio/native/specimen-core/src/persistence.rs",
+      "prior_sha256": "31528825e46c8d0f4c41ef97c3bf24051ea3f0c22c76dc126a5ac77b81c66de5",
+      "current_sha256": "2469dd67e8f68a03771019b3524158a8d9bb78bff7c2a48e54ce58aa1c42879e",
+      "updated_reference_rows": 10,
+      "sections": {
+        "implementation": [
+          "P09.02",
+          "P09.03",
+          "CH24",
+          "S44",
+          "S45"
+        ],
+        "inspected": [
+          "P09.02",
+          "P09.03",
+          "CH24",
+          "S44",
+          "S45"
+        ]
+      },
+      "commits": [
+        "251f4973c8acb9c62d936a900d8687722a493209",
+        "fb8eb3eb8f240e5a3e0c3148dcc3df92c81826ea"
+      ],
+      "review": "Expected-revision replacement, bounded recovery copies and network retention extend the same save and import paths."
+    },
+    {
+      "path": "specimen-studio/native/specimen-core/src/scheduler.rs",
+      "prior_sha256": "94afe22e3923635d13ff64b14a8435ee43d7cf490f682cf69cb5a4ebe72a0738",
+      "current_sha256": "44b814e9065b312bccda39a2c4b3ee59f7397b1e8179637dc49bab5cb467208e",
+      "updated_reference_rows": 16,
+      "sections": {
+        "implementation": [
+          "P08.08",
+          "P08.09",
+          "CH19",
+          "CH20",
+          "CH23",
+          "S38"
+        ],
+        "inspected": [
+          "P08.08",
+          "P08.09",
+          "CH19",
+          "CH20",
+          "CH23",
+          "S38"
+        ],
+        "tests": [
+          "P08.09",
+          "CH20",
+          "CH23",
+          "S38"
+        ]
+      },
+      "commits": [
+        "251f4973c8acb9c62d936a900d8687722a493209"
+      ],
+      "review": "An early cancellation can precede job dispatch. Existing scheduler mappings remain candidates. Capacity and timeout qualification remain open."
+    },
+    {
+      "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
+      "prior_sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f",
+      "current_sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9",
+      "updated_reference_rows": 71,
+      "sections": {
+        "tests": [
+          "P08.01",
+          "P08.02",
+          "P08.03",
+          "P08.05",
+          "P08.06",
+          "P08.07",
+          "P08.08",
+          "P08.09",
+          "P09.02",
+          "P09.03",
+          "CH03",
+          "CH05",
+          "CH06",
+          "CH07",
+          "CH08",
+          "CH09",
+          "CH10",
+          "CH11",
+          "CH12",
+          "CH14",
+          "CH15",
+          "CH16",
+          "CH17",
+          "CH18",
+          "CH19",
+          "CH20",
+          "CH21",
+          "CH22",
+          "CH23",
+          "CH24",
+          "S19",
+          "S20",
+          "S25",
+          "S26",
+          "S30",
+          "S31",
+          "S34",
+          "S35",
+          "S40",
+          "S44",
+          "S45"
+        ],
+        "inspected": [
+          "P09.02",
+          "P09.03",
+          "CH15",
+          "CH22",
+          "S01",
+          "S02",
+          "S03",
+          "S04",
+          "S05",
+          "S06",
+          "S07",
+          "S08",
+          "S09",
+          "S10",
+          "S11",
+          "S12",
+          "S13",
+          "S14",
+          "S15",
+          "S16",
+          "S17",
+          "S18",
+          "S24",
+          "S28",
+          "S29",
+          "S32",
+          "S33",
+          "S36",
+          "S37",
+          "S41"
+        ]
+      },
+      "commits": [
+        "251f4973c8acb9c62d936a900d8687722a493209",
+        "fb8eb3eb8f240e5a3e0c3148dcc3df92c81826ea"
+      ],
+      "review": "Recovery and adapted import tests were added. Prior checks remain intact. Inspection-only rows still lack full case qualification."
+    },
+    {
+      "path": "specimen-studio/tests/native-network.test.js",
+      "prior_sha256": "e4283f5b7ccaa9c179db09de02ab2bcaf05b113b4925d542f4aa8de324e28b3c",
+      "current_sha256": "4dd72beda817deac985e995de8dd76ebe07b573b7327db17d53ec8dcca1ee002",
+      "updated_reference_rows": 2,
+      "sections": {
+        "tests": [
+          "P09.02"
+        ],
+        "inspected": [
+          "P09.02"
+        ]
+      },
+      "commits": [
+        "fb8eb3eb8f240e5a3e0c3148dcc3df92c81826ea"
+      ],
+      "review": "Additional cases cover paired import and queued idle review cancellation. Existing P09.02 tests remain in place."
+    }
+  ],
+  "independent_delta_review": "A second reviewer reconstructed the register byte for byte and checked the Git history and section memberships in this packet. The prior register produced 172 reference errors on the reviewed tree. The reviewed register produced zero. Review covers reference identity only.",
+  "after_checks": [
+    {
+      "command": "python3 -B tools/check_completion.py",
+      "result": "Valid. Measured 163 requirements and 46 acceptance cases at C0."
+    },
+    {
+      "command": "python3 -B tools/check_completion_execution.py",
+      "result": "Valid. All 163 remain open and unqualified."
+    },
+    {
+      "command": "python3 -B -m unittest discover -s tools/tests -p test_check_completion_execution.py",
+      "result": "Measured 33 passing tests."
+    },
+    {
+      "command": "python3 -B tools/check_substrate_release.py --drift-report",
+      "result": "Complete and valid with zero drifted paths."
+    }
+  ]
+}

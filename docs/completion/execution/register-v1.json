@@ -370,7 +370,7 @@
           },
           {
             "path": "crates/abi-wdbx/src/v2.rs",
-            "sha256": "80e50d5537e148d0f6b36842881764c29f0ee3921c98cd7fb906e91c8fe62759"
+            "sha256": "b50e9f4537cdd0e1e8f80f9d53d116e94a380ba26e2e8e4d91874ce6d6dcfd6a"
           }
         ]
       },
@@ -434,7 +434,7 @@
             },
             {
               "path": "crates/abi-wdbx/src/v2.rs",
-              "sha256": "80e50d5537e148d0f6b36842881764c29f0ee3921c98cd7fb906e91c8fe62759"
+              "sha256": "b50e9f4537cdd0e1e8f80f9d53d116e94a380ba26e2e8e4d91874ce6d6dcfd6a"
             },
             {
               "path": "crates/abi-wdbx/tests/v3_memory_candidate.rs",
@@ -602,7 +602,7 @@
             },
             {
               "path": "crates/abi-wdbx/src/v3/episode/store/query/project.rs",
-              "sha256": "50ba0cdefbcaeb32bf9a6660e7d0da7fc02d49884dc81a9fb1d6886688e86047"
+              "sha256": "9008e7ee925ec7ae25f592714a6991df570d0505b36a48bd2b7d0f53273ce1ea"
             },
             {
               "path": "crates/abi-wdbx/src/v3/episode/store/deletion.rs",
@@ -1189,7 +1189,7 @@
             },
             {
               "path": "Cargo.toml",
-              "sha256": "174781fe0cf6ac159b5debf60134d9a61c6ee24cb02c272e1de451551f275a2a"
+              "sha256": "49573580a5610b89f63d05e4a600f0568b5c81b3f47e2cfe7f808f291a58c1d1"
             },
             {
               "path": "specimen-studio/native/specimen-core/Cargo.toml",
@@ -1822,11 +1822,11 @@
           },
           {
             "path": "crates/abi-wdbx/src/v3/complete_episode/ledger.rs",
-            "sha256": "753a8c400796a70e61d310ce1e86c47509083edb9fe8b4bc096222182b719df0"
+            "sha256": "3fe3b3725ee04b2d2cc76cb29c18d038074f692bf18961ec10f449eccc15fcc3"
           },
           {
             "path": "crates/abi-wdbx/src/v3/complete_episode/facade.rs",
-            "sha256": "593b2b1c35a9fd3df489639be9911bcc1e8772eb4d66aebb6e7ad240bd70e6c3"
+            "sha256": "fd52e99729192ebbc3615bb35f8f9b22f5511920fe0c8d9b83df1730f98e8c0e"
           }
         ]
       },
@@ -1920,11 +1920,11 @@
             },
             {
               "path": "crates/abi-wdbx/src/v3/complete_episode/ledger.rs",
-              "sha256": "753a8c400796a70e61d310ce1e86c47509083edb9fe8b4bc096222182b719df0"
+              "sha256": "3fe3b3725ee04b2d2cc76cb29c18d038074f692bf18961ec10f449eccc15fcc3"
             },
             {
               "path": "crates/abi-wdbx/src/v3/complete_episode/facade.rs",
-              "sha256": "593b2b1c35a9fd3df489639be9911bcc1e8772eb4d66aebb6e7ad240bd70e6c3"
+              "sha256": "fd52e99729192ebbc3615bb35f8f9b22f5511920fe0c8d9b83df1730f98e8c0e"
             }
           ]
         }
@@ -1959,11 +1959,11 @@
           },
           {
             "path": "crates/abi-wdbx/src/v3/complete_episode/ledger.rs",
-            "sha256": "753a8c400796a70e61d310ce1e86c47509083edb9fe8b4bc096222182b719df0"
+            "sha256": "3fe3b3725ee04b2d2cc76cb29c18d038074f692bf18961ec10f449eccc15fcc3"
           },
           {
             "path": "crates/abi-wdbx/src/v3/complete_episode/facade.rs",
-            "sha256": "593b2b1c35a9fd3df489639be9911bcc1e8772eb4d66aebb6e7ad240bd70e6c3"
+            "sha256": "fd52e99729192ebbc3615bb35f8f9b22f5511920fe0c8d9b83df1730f98e8c0e"
           },
           {
             "path": "crates/abi-wdbx/src/v3/complete_episode/crypto/profile.rs",
@@ -2137,7 +2137,7 @@
           },
           {
             "path": "docs/contracts/README.md",
-            "sha256": "06e4535357e69baa379fc18ff9ee7791406a57965acf7a16783cea3cc2db057a"
+            "sha256": "7f52a2543eb3c2a501e8e7052feb12b24275a72c2a97ae42fd87874be5822d34"
           },
           {
             "path": "docs/superpowers/specs/2026-10-20-wdbx-cose-trust-prototype-design.md",
@@ -2200,11 +2200,11 @@
             },
             {
               "path": "crates/abi-wdbx/src/v3/complete_episode/ledger.rs",
-              "sha256": "753a8c400796a70e61d310ce1e86c47509083edb9fe8b4bc096222182b719df0"
+              "sha256": "3fe3b3725ee04b2d2cc76cb29c18d038074f692bf18961ec10f449eccc15fcc3"
             },
             {
               "path": "crates/abi-wdbx/src/v3/complete_episode/facade.rs",
-              "sha256": "593b2b1c35a9fd3df489639be9911bcc1e8772eb4d66aebb6e7ad240bd70e6c3"
+              "sha256": "fd52e99729192ebbc3615bb35f8f9b22f5511920fe0c8d9b83df1730f98e8c0e"
             },
             {
               "path": "crates/abi-wdbx/src/v3/complete_episode/crypto/profile.rs",
@@ -2417,7 +2417,7 @@
           },
           {
             "path": "docs/contracts/README.md",
-            "sha256": "06e4535357e69baa379fc18ff9ee7791406a57965acf7a16783cea3cc2db057a"
+            "sha256": "7f52a2543eb3c2a501e8e7052feb12b24275a72c2a97ae42fd87874be5822d34"
           },
           {
             "path": "docs/superpowers/specs/2026-10-20-wdbx-cose-trust-prototype-design.md",
@@ -2527,7 +2527,7 @@
           },
           {
             "path": "crates/abi-wdbx/src/v3/episode/store/validate.rs",
-            "sha256": "7976234aa3a3d82ea30b1498836e1330aa2d09e5914a4cc0014a66be7f2d22b9"
+            "sha256": "b8d076a5208e76b1a5a0c0b9e30f061e1467e1e4b8722c65fd8395b7657b0458"
           },
           {
             "path": "crates/abi-wdbx/src/v3/episode/store/quota/mod.rs",
@@ -2594,7 +2594,7 @@
             },
             {
               "path": "crates/abi-wdbx/src/v3/episode/store/validate.rs",
-              "sha256": "7976234aa3a3d82ea30b1498836e1330aa2d09e5914a4cc0014a66be7f2d22b9"
+              "sha256": "b8d076a5208e76b1a5a0c0b9e30f061e1467e1e4b8722c65fd8395b7657b0458"
             },
             {
               "path": "crates/abi-wdbx/src/v3/episode/store/quota/mod.rs",
@@ -2789,11 +2789,11 @@
           },
           {
             "path": "crates/abi-wdbx/src/v3/complete_episode/ledger.rs",
-            "sha256": "753a8c400796a70e61d310ce1e86c47509083edb9fe8b4bc096222182b719df0"
+            "sha256": "3fe3b3725ee04b2d2cc76cb29c18d038074f692bf18961ec10f449eccc15fcc3"
           },
           {
             "path": "crates/abi-wdbx/src/v3/complete_episode/facade.rs",
-            "sha256": "593b2b1c35a9fd3df489639be9911bcc1e8772eb4d66aebb6e7ad240bd70e6c3"
+            "sha256": "fd52e99729192ebbc3615bb35f8f9b22f5511920fe0c8d9b83df1730f98e8c0e"
           }
         ]
       },
@@ -2865,11 +2865,11 @@
             },
             {
               "path": "crates/abi-wdbx/src/v3/complete_episode/ledger.rs",
-              "sha256": "753a8c400796a70e61d310ce1e86c47509083edb9fe8b4bc096222182b719df0"
+              "sha256": "3fe3b3725ee04b2d2cc76cb29c18d038074f692bf18961ec10f449eccc15fcc3"
             },
             {
               "path": "crates/abi-wdbx/src/v3/complete_episode/facade.rs",
-              "sha256": "593b2b1c35a9fd3df489639be9911bcc1e8772eb4d66aebb6e7ad240bd70e6c3"
+              "sha256": "fd52e99729192ebbc3615bb35f8f9b22f5511920fe0c8d9b83df1730f98e8c0e"
             }
           ]
         }
@@ -2888,7 +2888,7 @@
         "references": [
           {
             "path": "crates/abi-wdbx/src/v3/episode/store/query/project.rs",
-            "sha256": "50ba0cdefbcaeb32bf9a6660e7d0da7fc02d49884dc81a9fb1d6886688e86047"
+            "sha256": "9008e7ee925ec7ae25f592714a6991df570d0505b36a48bd2b7d0f53273ce1ea"
           },
           {
             "path": "crates/abi-wdbx/src/v3/episode/store/query/dimensions.rs",
@@ -2955,7 +2955,7 @@
           "references": [
             {
               "path": "crates/abi-wdbx/src/v3/episode/store/query/project.rs",
-              "sha256": "50ba0cdefbcaeb32bf9a6660e7d0da7fc02d49884dc81a9fb1d6886688e86047"
+              "sha256": "9008e7ee925ec7ae25f592714a6991df570d0505b36a48bd2b7d0f53273ce1ea"
             },
             {
               "path": "crates/abi-wdbx/src/v3/episode/store/query/dimensions.rs",
@@ -2990,7 +2990,7 @@
           },
           {
             "path": "crates/abi-wdbx/src/v3/episode/store/query/project.rs",
-            "sha256": "50ba0cdefbcaeb32bf9a6660e7d0da7fc02d49884dc81a9fb1d6886688e86047"
+            "sha256": "9008e7ee925ec7ae25f592714a6991df570d0505b36a48bd2b7d0f53273ce1ea"
           },
           {
             "path": "crates/abi-wdbx/src/v3/ranking/vector.rs",
@@ -3053,7 +3053,7 @@
             },
             {
               "path": "crates/abi-wdbx/src/v3/episode/store/query/project.rs",
-              "sha256": "50ba0cdefbcaeb32bf9a6660e7d0da7fc02d49884dc81a9fb1d6886688e86047"
+              "sha256": "9008e7ee925ec7ae25f592714a6991df570d0505b36a48bd2b7d0f53273ce1ea"
             },
             {
               "path": "crates/abi-wdbx/src/v3/ranking/vector.rs",
@@ -4106,7 +4106,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-            "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+            "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
           },
           {
             "path": "specimen-studio/native/specimen-kernel/tests/identity.rs",
@@ -4640,7 +4640,7 @@
           },
           {
             "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-            "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+            "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
           },
           {
             "path": "specimen-studio/native/specimen-kernel/tests/language_v3.rs",
@@ -5039,7 +5039,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-            "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+            "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
           },
           {
             "path": "specimen-studio/tests/kernel.test.js",
@@ -5755,7 +5755,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-            "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+            "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
           }
         ]
       },
@@ -5830,7 +5830,7 @@
           },
           {
             "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-            "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+            "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
           }
         ]
       },
@@ -5909,7 +5909,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-            "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+            "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
           },
           {
             "path": "specimen-studio/tests/kernel.test.js",
@@ -5991,7 +5991,7 @@
           },
           {
             "path": "specimen-studio/native/specimen-core/src/scheduler.rs",
-            "sha256": "94afe22e3923635d13ff64b14a8435ee43d7cf490f682cf69cb5a4ebe72a0738"
+            "sha256": "44b814e9065b312bccda39a2c4b3ee59f7397b1e8179637dc49bab5cb467208e"
           }
         ]
       },
@@ -6000,7 +6000,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-            "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+            "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
           }
         ]
       },
@@ -6051,7 +6051,7 @@
             },
             {
               "path": "specimen-studio/native/specimen-core/src/scheduler.rs",
-              "sha256": "94afe22e3923635d13ff64b14a8435ee43d7cf490f682cf69cb5a4ebe72a0738"
+              "sha256": "44b814e9065b312bccda39a2c4b3ee59f7397b1e8179637dc49bab5cb467208e"
             }
           ]
         }
@@ -6074,7 +6074,7 @@
           },
           {
             "path": "specimen-studio/native/specimen-core/src/scheduler.rs",
-            "sha256": "94afe22e3923635d13ff64b14a8435ee43d7cf490f682cf69cb5a4ebe72a0738"
+            "sha256": "44b814e9065b312bccda39a2c4b3ee59f7397b1e8179637dc49bab5cb467208e"
           },
           {
             "path": "specimen-studio/native/specimen-kernel/src/orchestration_v3/mod.rs",
@@ -6111,11 +6111,11 @@
           },
           {
             "path": "specimen-studio/native/specimen-core/src/scheduler.rs",
-            "sha256": "94afe22e3923635d13ff64b14a8435ee43d7cf490f682cf69cb5a4ebe72a0738"
+            "sha256": "44b814e9065b312bccda39a2c4b3ee59f7397b1e8179637dc49bab5cb467208e"
           },
           {
             "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-            "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+            "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
           },
           {
             "path": "specimen-studio/native/specimen-kernel/tests/orchestration_v3.rs",
@@ -6328,7 +6328,7 @@
             },
             {
               "path": "specimen-studio/native/specimen-core/src/scheduler.rs",
-              "sha256": "94afe22e3923635d13ff64b14a8435ee43d7cf490f682cf69cb5a4ebe72a0738"
+              "sha256": "44b814e9065b312bccda39a2c4b3ee59f7397b1e8179637dc49bab5cb467208e"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/orchestration_v3/mod.rs",
@@ -7439,7 +7439,7 @@
         "references": [
           {
             "path": "specimen-studio/lib/specimen/native.ts",
-            "sha256": "14ae4ce37ff73e2c4c3e81069ca1ea4e1130fff7bb4ff168f799bfd042df3648"
+            "sha256": "dd1774430bc939c1f9fe9e22a205800da39fd289984b4fddadfa87ffad38e0be"
           },
           {
             "path": "specimen-studio/lib/specimen/kernel-worker.ts",
@@ -7447,7 +7447,7 @@
           },
           {
             "path": "specimen-studio/native/specimen-core/src/persistence.rs",
-            "sha256": "31528825e46c8d0f4c41ef97c3bf24051ea3f0c22c76dc126a5ac77b81c66de5"
+            "sha256": "2469dd67e8f68a03771019b3524158a8d9bb78bff7c2a48e54ce58aa1c42879e"
           }
         ]
       },
@@ -7456,7 +7456,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-            "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+            "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
           },
           {
             "path": "specimen-studio/tests/kernel-worker.test.js",
@@ -7464,7 +7464,7 @@
           },
           {
             "path": "specimen-studio/tests/native-network.test.js",
-            "sha256": "e4283f5b7ccaa9c179db09de02ab2bcaf05b113b4925d542f4aa8de324e28b3c"
+            "sha256": "4dd72beda817deac985e995de8dd76ebe07b573b7327db17d53ec8dcca1ee002"
           },
           {
             "path": "specimen-studio/tests/ui-contract.test.js",
@@ -7511,7 +7511,7 @@
           "references": [
             {
               "path": "specimen-studio/lib/specimen/native.ts",
-              "sha256": "14ae4ce37ff73e2c4c3e81069ca1ea4e1130fff7bb4ff168f799bfd042df3648"
+              "sha256": "dd1774430bc939c1f9fe9e22a205800da39fd289984b4fddadfa87ffad38e0be"
             },
             {
               "path": "specimen-studio/lib/specimen/kernel-worker.ts",
@@ -7519,11 +7519,11 @@
             },
             {
               "path": "specimen-studio/native/specimen-core/src/persistence.rs",
-              "sha256": "31528825e46c8d0f4c41ef97c3bf24051ea3f0c22c76dc126a5ac77b81c66de5"
+              "sha256": "2469dd67e8f68a03771019b3524158a8d9bb78bff7c2a48e54ce58aa1c42879e"
             },
             {
               "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-              "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+              "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
             },
             {
               "path": "specimen-studio/tests/kernel-worker.test.js",
@@ -7531,7 +7531,7 @@
             },
             {
               "path": "specimen-studio/tests/native-network.test.js",
-              "sha256": "e4283f5b7ccaa9c179db09de02ab2bcaf05b113b4925d542f4aa8de324e28b3c"
+              "sha256": "4dd72beda817deac985e995de8dd76ebe07b573b7327db17d53ec8dcca1ee002"
             },
             {
               "path": "specimen-studio/tests/ui-contract.test.js",
@@ -7554,7 +7554,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-core/src/persistence.rs",
-            "sha256": "31528825e46c8d0f4c41ef97c3bf24051ea3f0c22c76dc126a5ac77b81c66de5"
+            "sha256": "2469dd67e8f68a03771019b3524158a8d9bb78bff7c2a48e54ce58aa1c42879e"
           },
           {
             "path": "specimen-studio/native/specimen-core/src/canonical/rebuild.rs",
@@ -7562,7 +7562,7 @@
           },
           {
             "path": "specimen-studio/lib/specimen/storage.ts",
-            "sha256": "ab64c091ea3badfb7e37152d2fa3f09444444bf9c529fdf42d373054e592c3b3"
+            "sha256": "e2bfce1586e07ddbbf59b0a0744e98a31997da1579fad5db758eb116bcc49c28"
           }
         ]
       },
@@ -7571,7 +7571,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-            "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+            "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
           },
           {
             "path": "specimen-studio/native/specimen-core/tests/canonical_store.rs",
@@ -7622,7 +7622,7 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-core/src/persistence.rs",
-              "sha256": "31528825e46c8d0f4c41ef97c3bf24051ea3f0c22c76dc126a5ac77b81c66de5"
+              "sha256": "2469dd67e8f68a03771019b3524158a8d9bb78bff7c2a48e54ce58aa1c42879e"
             },
             {
               "path": "specimen-studio/native/specimen-core/src/canonical/rebuild.rs",
@@ -7630,11 +7630,11 @@
             },
             {
               "path": "specimen-studio/lib/specimen/storage.ts",
-              "sha256": "ab64c091ea3badfb7e37152d2fa3f09444444bf9c529fdf42d373054e592c3b3"
+              "sha256": "e2bfce1586e07ddbbf59b0a0744e98a31997da1579fad5db758eb116bcc49c28"
             },
             {
               "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-              "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+              "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
             },
             {
               "path": "specimen-studio/native/specimen-core/tests/canonical_store.rs",
@@ -8088,7 +8088,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-            "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+            "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
           }
         ]
       },
@@ -8288,7 +8288,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-            "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+            "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
           },
           {
             "path": "specimen-studio/native/specimen-kernel/tests/identity.rs",
@@ -8785,7 +8785,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-            "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+            "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
           },
           {
             "path": "specimen-studio/native/specimen-kernel/tests/identity.rs",
@@ -9299,7 +9299,7 @@
           },
           {
             "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-            "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+            "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
           },
           {
             "path": "specimen-studio/native/specimen-kernel/tests/language_v3.rs",
@@ -9650,7 +9650,7 @@
           },
           {
             "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-            "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+            "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
           },
           {
             "path": "specimen-studio/native/specimen-kernel/tests/language_v3.rs",
@@ -10029,7 +10029,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-            "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+            "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
           },
           {
             "path": "specimen-studio/tests/kernel.test.js",
@@ -10622,7 +10622,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-            "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+            "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
           },
           {
             "path": "specimen-studio/tests/kernel.test.js",
@@ -11115,7 +11115,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-            "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+            "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
           },
           {
             "path": "specimen-studio/tests/kernel.test.js",
@@ -11608,7 +11608,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-            "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+            "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
           },
           {
             "path": "specimen-studio/tests/kernel.test.js",
@@ -11782,7 +11782,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-            "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+            "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
           },
           {
             "path": "specimen-studio/native/specimen-kernel/tests/scoring_v3_policy.rs",
@@ -12147,7 +12147,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-            "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+            "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
           }
         ]
       },
@@ -12194,7 +12194,7 @@
             },
             {
               "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-              "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+              "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
             }
           ]
         }
@@ -12226,7 +12226,7 @@
           },
           {
             "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-            "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+            "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
           }
         ]
       },
@@ -12305,7 +12305,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-            "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+            "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
           },
           {
             "path": "specimen-studio/tests/kernel.test.js",
@@ -12404,7 +12404,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-            "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+            "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
           },
           {
             "path": "specimen-studio/tests/kernel.test.js",
@@ -12784,7 +12784,7 @@
           },
           {
             "path": "specimen-studio/native/specimen-core/src/scheduler.rs",
-            "sha256": "94afe22e3923635d13ff64b14a8435ee43d7cf490f682cf69cb5a4ebe72a0738"
+            "sha256": "44b814e9065b312bccda39a2c4b3ee59f7397b1e8179637dc49bab5cb467208e"
           }
         ]
       },
@@ -12793,7 +12793,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-            "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+            "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
           }
         ]
       },
@@ -12844,7 +12844,7 @@
             },
             {
               "path": "specimen-studio/native/specimen-core/src/scheduler.rs",
-              "sha256": "94afe22e3923635d13ff64b14a8435ee43d7cf490f682cf69cb5a4ebe72a0738"
+              "sha256": "44b814e9065b312bccda39a2c4b3ee59f7397b1e8179637dc49bab5cb467208e"
             }
           ]
         }
@@ -12867,7 +12867,7 @@
           },
           {
             "path": "specimen-studio/native/specimen-core/src/scheduler.rs",
-            "sha256": "94afe22e3923635d13ff64b14a8435ee43d7cf490f682cf69cb5a4ebe72a0738"
+            "sha256": "44b814e9065b312bccda39a2c4b3ee59f7397b1e8179637dc49bab5cb467208e"
           },
           {
             "path": "specimen-studio/native/specimen-kernel/src/orchestration_v3/mod.rs",
@@ -12904,11 +12904,11 @@
           },
           {
             "path": "specimen-studio/native/specimen-core/src/scheduler.rs",
-            "sha256": "94afe22e3923635d13ff64b14a8435ee43d7cf490f682cf69cb5a4ebe72a0738"
+            "sha256": "44b814e9065b312bccda39a2c4b3ee59f7397b1e8179637dc49bab5cb467208e"
           },
           {
             "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-            "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+            "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
           },
           {
             "path": "specimen-studio/native/specimen-kernel/tests/orchestration_v3.rs",
@@ -13121,7 +13121,7 @@
             },
             {
               "path": "specimen-studio/native/specimen-core/src/scheduler.rs",
-              "sha256": "94afe22e3923635d13ff64b14a8435ee43d7cf490f682cf69cb5a4ebe72a0738"
+              "sha256": "44b814e9065b312bccda39a2c4b3ee59f7397b1e8179637dc49bab5cb467208e"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/orchestration_v3/mod.rs",
@@ -13393,7 +13393,7 @@
           },
           {
             "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-            "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+            "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
           },
           {
             "path": "specimen-studio/native/specimen-kernel/tests/language_v3.rs",
@@ -13672,7 +13672,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-            "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+            "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
           },
           {
             "path": "specimen-studio/tests/kernel.test.js",
@@ -13727,7 +13727,7 @@
             },
             {
               "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-              "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+              "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
             },
             {
               "path": "specimen-studio/tests/kernel.test.js",
@@ -13754,7 +13754,7 @@
           },
           {
             "path": "specimen-studio/native/specimen-core/src/scheduler.rs",
-            "sha256": "94afe22e3923635d13ff64b14a8435ee43d7cf490f682cf69cb5a4ebe72a0738"
+            "sha256": "44b814e9065b312bccda39a2c4b3ee59f7397b1e8179637dc49bab5cb467208e"
           },
           {
             "path": "specimen-studio/native/specimen-kernel/src/language_v3/arithmetic.rs",
@@ -13851,11 +13851,11 @@
           },
           {
             "path": "specimen-studio/native/specimen-core/src/scheduler.rs",
-            "sha256": "94afe22e3923635d13ff64b14a8435ee43d7cf490f682cf69cb5a4ebe72a0738"
+            "sha256": "44b814e9065b312bccda39a2c4b3ee59f7397b1e8179637dc49bab5cb467208e"
           },
           {
             "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-            "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+            "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
           },
           {
             "path": "specimen-studio/native/specimen-kernel/tests/language_v3.rs",
@@ -14168,7 +14168,7 @@
             },
             {
               "path": "specimen-studio/native/specimen-core/src/scheduler.rs",
-              "sha256": "94afe22e3923635d13ff64b14a8435ee43d7cf490f682cf69cb5a4ebe72a0738"
+              "sha256": "44b814e9065b312bccda39a2c4b3ee59f7397b1e8179637dc49bab5cb467208e"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/language_v3/arithmetic.rs",
@@ -14483,7 +14483,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-core/src/persistence.rs",
-            "sha256": "31528825e46c8d0f4c41ef97c3bf24051ea3f0c22c76dc126a5ac77b81c66de5"
+            "sha256": "2469dd67e8f68a03771019b3524158a8d9bb78bff7c2a48e54ce58aa1c42879e"
           }
         ]
       },
@@ -14492,7 +14492,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-            "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+            "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
           }
         ]
       },
@@ -14535,7 +14535,7 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-core/src/persistence.rs",
-              "sha256": "31528825e46c8d0f4c41ef97c3bf24051ea3f0c22c76dc126a5ac77b81c66de5"
+              "sha256": "2469dd67e8f68a03771019b3524158a8d9bb78bff7c2a48e54ce58aa1c42879e"
             }
           ]
         }
@@ -14993,7 +14993,7 @@
             },
             {
               "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-              "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+              "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/lib.rs",
@@ -15373,7 +15373,7 @@
             },
             {
               "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-              "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+              "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/lib.rs",
@@ -15701,7 +15701,7 @@
             },
             {
               "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-              "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+              "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/lib.rs",
@@ -16132,7 +16132,7 @@
             },
             {
               "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-              "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+              "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/lib.rs",
@@ -16471,7 +16471,7 @@
             },
             {
               "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-              "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+              "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/scanner_v3/mod.rs",
@@ -16762,7 +16762,7 @@
             },
             {
               "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-              "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+              "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/scanner_v3/mod.rs",
@@ -17067,7 +17067,7 @@
             },
             {
               "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-              "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+              "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/scoring_v3/policy.rs",
@@ -17464,7 +17464,7 @@
             },
             {
               "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-              "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+              "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/scoring_v3/policy.rs",
@@ -17873,7 +17873,7 @@
             },
             {
               "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-              "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+              "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/scoring_v3/contribution.rs",
@@ -18282,7 +18282,7 @@
             },
             {
               "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-              "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+              "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/scoring_v3/arbitration.rs",
@@ -18679,7 +18679,7 @@
             },
             {
               "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-              "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+              "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/scoring_v3/arbitration.rs",
@@ -19088,7 +19088,7 @@
             },
             {
               "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-              "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+              "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/orchestration_v3/attachments.rs",
@@ -19501,7 +19501,7 @@
             },
             {
               "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-              "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+              "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/orchestration_v3/attachments.rs",
@@ -19906,7 +19906,7 @@
             },
             {
               "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-              "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+              "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/orchestration_v3/broker.rs",
@@ -20323,7 +20323,7 @@
             },
             {
               "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-              "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+              "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/orchestration_v3/broker.rs",
@@ -20579,7 +20579,7 @@
             },
             {
               "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-              "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+              "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
             }
           ]
         }
@@ -20851,7 +20851,7 @@
             },
             {
               "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-              "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+              "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/lib.rs",
@@ -20995,7 +20995,7 @@
             },
             {
               "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-              "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+              "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
             }
           ]
         }
@@ -21075,7 +21075,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-            "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+            "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
           },
           {
             "path": "specimen-studio/native/specimen-kernel/tests/language_v3.rs",
@@ -21430,7 +21430,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-            "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+            "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
           },
           {
             "path": "specimen-studio/native/specimen-kernel/tests/language_v3.rs",
@@ -22380,7 +22380,7 @@
             },
             {
               "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-              "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+              "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
             }
           ]
         }
@@ -22440,7 +22440,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-            "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+            "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
           },
           {
             "path": "specimen-studio/native/specimen-kernel/tests/language_v3.rs",
@@ -22679,7 +22679,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-            "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+            "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
           }
         ]
       },
@@ -22903,7 +22903,7 @@
             },
             {
               "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-              "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+              "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
             }
           ]
         }
@@ -23006,7 +23006,7 @@
             },
             {
               "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-              "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+              "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/tests/lifecycle_local_gaps_v1.rs",
@@ -23042,7 +23042,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-            "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+            "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
           }
         ]
       },
@@ -23124,7 +23124,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-            "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+            "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
           },
           {
             "path": "specimen-studio/tests/kernel.test.js",
@@ -23270,7 +23270,7 @@
             },
             {
               "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-              "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+              "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
             }
           ]
         }
@@ -23373,7 +23373,7 @@
             },
             {
               "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-              "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+              "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/tests/lifecycle_local_gaps_v1.rs",
@@ -23409,7 +23409,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-            "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+            "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
           }
         ]
       },
@@ -23491,7 +23491,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-            "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+            "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
           }
         ]
       },
@@ -23633,7 +23633,7 @@
             },
             {
               "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-              "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+              "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
             }
           ]
         }
@@ -23721,7 +23721,7 @@
             },
             {
               "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-              "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+              "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
             }
           ]
         }
@@ -23740,7 +23740,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-core/src/scheduler.rs",
-            "sha256": "94afe22e3923635d13ff64b14a8435ee43d7cf490f682cf69cb5a4ebe72a0738"
+            "sha256": "44b814e9065b312bccda39a2c4b3ee59f7397b1e8179637dc49bab5cb467208e"
           }
         ]
       },
@@ -23749,7 +23749,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-core/src/scheduler.rs",
-            "sha256": "94afe22e3923635d13ff64b14a8435ee43d7cf490f682cf69cb5a4ebe72a0738"
+            "sha256": "44b814e9065b312bccda39a2c4b3ee59f7397b1e8179637dc49bab5cb467208e"
           }
         ]
       },
@@ -23803,7 +23803,7 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-core/src/scheduler.rs",
-              "sha256": "94afe22e3923635d13ff64b14a8435ee43d7cf490f682cf69cb5a4ebe72a0738"
+              "sha256": "44b814e9065b312bccda39a2c4b3ee59f7397b1e8179637dc49bab5cb467208e"
             }
           ]
         }
@@ -23949,7 +23949,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-            "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+            "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
           },
           {
             "path": "specimen-studio/native/specimen-kernel/tests/identity.rs",
@@ -24293,7 +24293,7 @@
             },
             {
               "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-              "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+              "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
             }
           ]
         }
@@ -24476,7 +24476,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-core/src/persistence.rs",
-            "sha256": "31528825e46c8d0f4c41ef97c3bf24051ea3f0c22c76dc126a5ac77b81c66de5"
+            "sha256": "2469dd67e8f68a03771019b3524158a8d9bb78bff7c2a48e54ce58aa1c42879e"
           }
         ]
       },
@@ -24485,7 +24485,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-            "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+            "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
           }
         ]
       },
@@ -24539,7 +24539,7 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-core/src/persistence.rs",
-              "sha256": "31528825e46c8d0f4c41ef97c3bf24051ea3f0c22c76dc126a5ac77b81c66de5"
+              "sha256": "2469dd67e8f68a03771019b3524158a8d9bb78bff7c2a48e54ce58aa1c42879e"
             }
           ]
         }
@@ -24558,7 +24558,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-core/src/persistence.rs",
-            "sha256": "31528825e46c8d0f4c41ef97c3bf24051ea3f0c22c76dc126a5ac77b81c66de5"
+            "sha256": "2469dd67e8f68a03771019b3524158a8d9bb78bff7c2a48e54ce58aa1c42879e"
           }
         ]
       },
@@ -24567,7 +24567,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
-            "sha256": "f855272da8934bcce6d8d0bee3f2bfae7cfef71714fb1b70da408adb3e3da81f"
+            "sha256": "0706c68b017e2ed9530830ef4d04adddc14d13267b3efabab08176adf95e0ea9"
           }
         ]
       },
@@ -24621,7 +24621,7 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-core/src/persistence.rs",
-              "sha256": "31528825e46c8d0f4c41ef97c3bf24051ea3f0c22c76dc126a5ac77b81c66de5"
+              "sha256": "2469dd67e8f68a03771019b3524158a8d9bb78bff7c2a48e54ce58aa1c42879e"
             }
           ]
         }
@@ -26088,11 +26088,11 @@
           },
           {
             "path": "crates/abi-wdbx/src/v3/complete_episode/ledger.rs",
-            "sha256": "753a8c400796a70e61d310ce1e86c47509083edb9fe8b4bc096222182b719df0"
+            "sha256": "3fe3b3725ee04b2d2cc76cb29c18d038074f692bf18961ec10f449eccc15fcc3"
           },
           {
             "path": "crates/abi-wdbx/src/v3/complete_episode/facade.rs",
-            "sha256": "593b2b1c35a9fd3df489639be9911bcc1e8772eb4d66aebb6e7ad240bd70e6c3"
+            "sha256": "fd52e99729192ebbc3615bb35f8f9b22f5511920fe0c8d9b83df1730f98e8c0e"
           },
           {
             "path": "crates/abi-wdbx/src/v3/complete_episode/crypto/mod.rs",
@@ -26230,7 +26230,7 @@
           },
           {
             "path": "docs/contracts/README.md",
-            "sha256": "06e4535357e69baa379fc18ff9ee7791406a57965acf7a16783cea3cc2db057a"
+            "sha256": "7f52a2543eb3c2a501e8e7052feb12b24275a72c2a97ae42fd87874be5822d34"
           },
           {
             "path": "docs/superpowers/specs/2026-10-20-wdbx-cose-trust-prototype-design.md",
@@ -26289,11 +26289,11 @@
             },
             {
               "path": "crates/abi-wdbx/src/v3/complete_episode/ledger.rs",
-              "sha256": "753a8c400796a70e61d310ce1e86c47509083edb9fe8b4bc096222182b719df0"
+              "sha256": "3fe3b3725ee04b2d2cc76cb29c18d038074f692bf18961ec10f449eccc15fcc3"
             },
             {
               "path": "crates/abi-wdbx/src/v3/complete_episode/facade.rs",
-              "sha256": "593b2b1c35a9fd3df489639be9911bcc1e8772eb4d66aebb6e7ad240bd70e6c3"
+              "sha256": "fd52e99729192ebbc3615bb35f8f9b22f5511920fe0c8d9b83df1730f98e8c0e"
             },
             {
               "path": "crates/abi-wdbx/src/v3/complete_episode/crypto/mod.rs",
@@ -26352,7 +26352,7 @@
           },
           {
             "path": "crates/abi-wdbx/src/v3/episode/store/query/project.rs",
-            "sha256": "50ba0cdefbcaeb32bf9a6660e7d0da7fc02d49884dc81a9fb1d6886688e86047"
+            "sha256": "9008e7ee925ec7ae25f592714a6991df570d0505b36a48bd2b7d0f53273ce1ea"
           },
           {
             "path": "crates/abi-wdbx/src/v3/episode/store/query/verdict.rs",
@@ -26506,7 +26506,7 @@
           },
           {
             "path": "docs/contracts/README.md",
-            "sha256": "06e4535357e69baa379fc18ff9ee7791406a57965acf7a16783cea3cc2db057a"
+            "sha256": "7f52a2543eb3c2a501e8e7052feb12b24275a72c2a97ae42fd87874be5822d34"
           },
           {
             "path": "docs/superpowers/specs/2026-10-20-wdbx-cose-trust-prototype-design.md",
@@ -26553,7 +26553,7 @@
             },
             {
               "path": "crates/abi-wdbx/src/v3/episode/store/query/project.rs",
-              "sha256": "50ba0cdefbcaeb32bf9a6660e7d0da7fc02d49884dc81a9fb1d6886688e86047"
+              "sha256": "9008e7ee925ec7ae25f592714a6991df570d0505b36a48bd2b7d0f53273ce1ea"
             },
             {
               "path": "crates/abi-wdbx/src/v3/episode/store/query/verdict.rs",
@@ -26640,7 +26640,7 @@
           },
           {
             "path": "crates/abi-wdbx/src/v3/episode/store/query/project.rs",
-            "sha256": "50ba0cdefbcaeb32bf9a6660e7d0da7fc02d49884dc81a9fb1d6886688e86047"
+            "sha256": "9008e7ee925ec7ae25f592714a6991df570d0505b36a48bd2b7d0f53273ce1ea"
           },
           {
             "path": "crates/abi-wdbx/src/v3/episode/store/query/verdict.rs",
@@ -26720,7 +26720,7 @@
             },
             {
               "path": "crates/abi-wdbx/src/v3/episode/store/query/project.rs",
-              "sha256": "50ba0cdefbcaeb32bf9a6660e7d0da7fc02d49884dc81a9fb1d6886688e86047"
+              "sha256": "9008e7ee925ec7ae25f592714a6991df570d0505b36a48bd2b7d0f53273ce1ea"
             },
             {
               "path": "crates/abi-wdbx/src/v3/episode/store/query/verdict.rs",
@@ -26751,7 +26751,7 @@
           },
           {
             "path": "crates/abi-wdbx/src/v3/episode/store/query/project.rs",
-            "sha256": "50ba0cdefbcaeb32bf9a6660e7d0da7fc02d49884dc81a9fb1d6886688e86047"
+            "sha256": "9008e7ee925ec7ae25f592714a6991df570d0505b36a48bd2b7d0f53273ce1ea"
           },
           {
             "path": "crates/abi-wdbx/src/v3/episode/store/query/verdict.rs",
@@ -26831,7 +26831,7 @@
             },
             {
               "path": "crates/abi-wdbx/src/v3/episode/store/query/project.rs",
-              "sha256": "50ba0cdefbcaeb32bf9a6660e7d0da7fc02d49884dc81a9fb1d6886688e86047"
+              "sha256": "9008e7ee925ec7ae25f592714a6991df570d0505b36a48bd2b7d0f53273ce1ea"
             },
             {
               "path": "crates/abi-wdbx/src/v3/episode/store/query/verdict.rs",
@@ -26953,7 +26953,7 @@
           },
           {
             "path": "crates/abi-wdbx/src/v3/episode/store/query/project.rs",
-            "sha256": "50ba0cdefbcaeb32bf9a6660e7d0da7fc02d49884dc81a9fb1d6886688e86047"
+            "sha256": "9008e7ee925ec7ae25f592714a6991df570d0505b36a48bd2b7d0f53273ce1ea"
           }
         ]
       },
@@ -27025,7 +27025,7 @@
             },
             {
               "path": "crates/abi-wdbx/src/v3/episode/store/query/project.rs",
-              "sha256": "50ba0cdefbcaeb32bf9a6660e7d0da7fc02d49884dc81a9fb1d6886688e86047"
+              "sha256": "9008e7ee925ec7ae25f592714a6991df570d0505b36a48bd2b7d0f53273ce1ea"
             }
           ]
         }
@@ -27052,11 +27052,11 @@
           },
           {
             "path": "crates/abi-wdbx/src/v3/complete_episode/ledger.rs",
-            "sha256": "753a8c400796a70e61d310ce1e86c47509083edb9fe8b4bc096222182b719df0"
+            "sha256": "3fe3b3725ee04b2d2cc76cb29c18d038074f692bf18961ec10f449eccc15fcc3"
           },
           {
             "path": "crates/abi-wdbx/src/v3/complete_episode/facade.rs",
-            "sha256": "593b2b1c35a9fd3df489639be9911bcc1e8772eb4d66aebb6e7ad240bd70e6c3"
+            "sha256": "fd52e99729192ebbc3615bb35f8f9b22f5511920fe0c8d9b83df1730f98e8c0e"
           }
         ]
       },
@@ -27137,11 +27137,11 @@
             },
             {
               "path": "crates/abi-wdbx/src/v3/complete_episode/ledger.rs",
-              "sha256": "753a8c400796a70e61d310ce1e86c47509083edb9fe8b4bc096222182b719df0"
+              "sha256": "3fe3b3725ee04b2d2cc76cb29c18d038074f692bf18961ec10f449eccc15fcc3"
             },
             {
               "path": "crates/abi-wdbx/src/v3/complete_episode/facade.rs",
-              "sha256": "593b2b1c35a9fd3df489639be9911bcc1e8772eb4d66aebb6e7ad240bd70e6c3"
+              "sha256": "fd52e99729192ebbc3615bb35f8f9b22f5511920fe0c8d9b83df1730f98e8c0e"
             }
           ]
         }
@@ -27168,7 +27168,7 @@
           },
           {
             "path": "crates/abi-wdbx/src/v3/episode/store/validate.rs",
-            "sha256": "7976234aa3a3d82ea30b1498836e1330aa2d09e5914a4cc0014a66be7f2d22b9"
+            "sha256": "b8d076a5208e76b1a5a0c0b9e30f061e1467e1e4b8722c65fd8395b7657b0458"
           }
         ]
       },
@@ -27235,7 +27235,7 @@
             },
             {
               "path": "crates/abi-wdbx/src/v3/episode/store/validate.rs",
-              "sha256": "7976234aa3a3d82ea30b1498836e1330aa2d09e5914a4cc0014a66be7f2d22b9"
+              "sha256": "b8d076a5208e76b1a5a0c0b9e30f061e1467e1e4b8722c65fd8395b7657b0458"
             }
           ]
         }
@@ -27262,7 +27262,7 @@
           },
           {
             "path": "crates/abi-wdbx/src/v3/episode/store/validate.rs",
-            "sha256": "7976234aa3a3d82ea30b1498836e1330aa2d09e5914a4cc0014a66be7f2d22b9"
+            "sha256": "b8d076a5208e76b1a5a0c0b9e30f061e1467e1e4b8722c65fd8395b7657b0458"
           }
         ]
       },
@@ -27329,7 +27329,7 @@
             },
             {
               "path": "crates/abi-wdbx/src/v3/episode/store/validate.rs",
-              "sha256": "7976234aa3a3d82ea30b1498836e1330aa2d09e5914a4cc0014a66be7f2d22b9"
+              "sha256": "b8d076a5208e76b1a5a0c0b9e30f061e1467e1e4b8722c65fd8395b7657b0458"
             }
           ]
         }
@@ -27356,7 +27356,7 @@
           },
           {
             "path": "crates/abi-wdbx/src/v3/episode/store/validate.rs",
-            "sha256": "7976234aa3a3d82ea30b1498836e1330aa2d09e5914a4cc0014a66be7f2d22b9"
+            "sha256": "b8d076a5208e76b1a5a0c0b9e30f061e1467e1e4b8722c65fd8395b7657b0458"
           }
         ]
       },
@@ -27423,7 +27423,7 @@
             },
             {
               "path": "crates/abi-wdbx/src/v3/episode/store/validate.rs",
-              "sha256": "7976234aa3a3d82ea30b1498836e1330aa2d09e5914a4cc0014a66be7f2d22b9"
+              "sha256": "b8d076a5208e76b1a5a0c0b9e30f061e1467e1e4b8722c65fd8395b7657b0458"
             }
           ]
         }
@@ -27450,7 +27450,7 @@
           },
           {
             "path": "crates/abi-wdbx/src/v3/episode/store/validate.rs",
-            "sha256": "7976234aa3a3d82ea30b1498836e1330aa2d09e5914a4cc0014a66be7f2d22b9"
+            "sha256": "b8d076a5208e76b1a5a0c0b9e30f061e1467e1e4b8722c65fd8395b7657b0458"
           }
         ]
       },
@@ -27517,7 +27517,7 @@
             },
             {
               "path": "crates/abi-wdbx/src/v3/episode/store/validate.rs",
-              "sha256": "7976234aa3a3d82ea30b1498836e1330aa2d09e5914a4cc0014a66be7f2d22b9"
+              "sha256": "b8d076a5208e76b1a5a0c0b9e30f061e1467e1e4b8722c65fd8395b7657b0458"
             }
           ]
         }
@@ -27544,7 +27544,7 @@
           },
           {
             "path": "crates/abi-wdbx/src/v3/episode/store/validate.rs",
-            "sha256": "7976234aa3a3d82ea30b1498836e1330aa2d09e5914a4cc0014a66be7f2d22b9"
+            "sha256": "b8d076a5208e76b1a5a0c0b9e30f061e1467e1e4b8722c65fd8395b7657b0458"
           }
         ]
       },
@@ -27611,7 +27611,7 @@
             },
             {
               "path": "crates/abi-wdbx/src/v3/episode/store/validate.rs",
-              "sha256": "7976234aa3a3d82ea30b1498836e1330aa2d09e5914a4cc0014a66be7f2d22b9"
+              "sha256": "b8d076a5208e76b1a5a0c0b9e30f061e1467e1e4b8722c65fd8395b7657b0458"
             }
           ]
         }
@@ -28048,7 +28048,7 @@
           },
           {
             "path": "crates/abi-wdbx/src/v3/episode/store/query/project.rs",
-            "sha256": "50ba0cdefbcaeb32bf9a6660e7d0da7fc02d49884dc81a9fb1d6886688e86047"
+            "sha256": "9008e7ee925ec7ae25f592714a6991df570d0505b36a48bd2b7d0f53273ce1ea"
           },
           {
             "path": "crates/abi-wdbx/src/v3/ranking/signals.rs",
@@ -28186,7 +28186,7 @@
           },
           {
             "path": "docs/contracts/README.md",
-            "sha256": "06e4535357e69baa379fc18ff9ee7791406a57965acf7a16783cea3cc2db057a"
+            "sha256": "7f52a2543eb3c2a501e8e7052feb12b24275a72c2a97ae42fd87874be5822d34"
           },
           {
             "path": "docs/superpowers/specs/2026-10-20-wdbx-cose-trust-prototype-design.md",
@@ -28233,7 +28233,7 @@
             },
             {
               "path": "crates/abi-wdbx/src/v3/episode/store/query/project.rs",
-              "sha256": "50ba0cdefbcaeb32bf9a6660e7d0da7fc02d49884dc81a9fb1d6886688e86047"
+              "sha256": "9008e7ee925ec7ae25f592714a6991df570d0505b36a48bd2b7d0f53273ce1ea"
             },
             {
               "path": "crates/abi-wdbx/src/v3/ranking/signals.rs",
@@ -28316,7 +28316,7 @@
           },
           {
             "path": "crates/abi-wdbx/src/v3/episode/store/query/project.rs",
-            "sha256": "50ba0cdefbcaeb32bf9a6660e7d0da7fc02d49884dc81a9fb1d6886688e86047"
+            "sha256": "9008e7ee925ec7ae25f592714a6991df570d0505b36a48bd2b7d0f53273ce1ea"
           },
           {
             "path": "crates/abi-wdbx/src/v3/ranking/signals.rs",
@@ -28379,7 +28379,7 @@
             },
             {
               "path": "crates/abi-wdbx/src/v3/episode/store/query/project.rs",
-              "sha256": "50ba0cdefbcaeb32bf9a6660e7d0da7fc02d49884dc81a9fb1d6886688e86047"
+              "sha256": "9008e7ee925ec7ae25f592714a6991df570d0505b36a48bd2b7d0f53273ce1ea"
             },
             {
               "path": "crates/abi-wdbx/src/v3/ranking/signals.rs",
@@ -28406,7 +28406,7 @@
           },
           {
             "path": "crates/abi-wdbx/src/v3/episode/store/query/project.rs",
-            "sha256": "50ba0cdefbcaeb32bf9a6660e7d0da7fc02d49884dc81a9fb1d6886688e86047"
+            "sha256": "9008e7ee925ec7ae25f592714a6991df570d0505b36a48bd2b7d0f53273ce1ea"
           },
           {
             "path": "crates/abi-wdbx/src/v3/ranking/signals.rs",
@@ -28469,7 +28469,7 @@
             },
             {
               "path": "crates/abi-wdbx/src/v3/episode/store/query/project.rs",
-              "sha256": "50ba0cdefbcaeb32bf9a6660e7d0da7fc02d49884dc81a9fb1d6886688e86047"
+              "sha256": "9008e7ee925ec7ae25f592714a6991df570d0505b36a48bd2b7d0f53273ce1ea"
             },
             {
               "path": "crates/abi-wdbx/src/v3/ranking/signals.rs",
@@ -28496,7 +28496,7 @@
           },
           {
             "path": "crates/abi-wdbx/src/v3/episode/store/query/project.rs",
-            "sha256": "50ba0cdefbcaeb32bf9a6660e7d0da7fc02d49884dc81a9fb1d6886688e86047"
+            "sha256": "9008e7ee925ec7ae25f592714a6991df570d0505b36a48bd2b7d0f53273ce1ea"
           },
           {
             "path": "crates/abi-wdbx/src/v3/ranking/signals.rs",
@@ -28559,7 +28559,7 @@
             },
             {
               "path": "crates/abi-wdbx/src/v3/episode/store/query/project.rs",
-              "sha256": "50ba0cdefbcaeb32bf9a6660e7d0da7fc02d49884dc81a9fb1d6886688e86047"
+              "sha256": "9008e7ee925ec7ae25f592714a6991df570d0505b36a48bd2b7d0f53273ce1ea"
             },
             {
               "path": "crates/abi-wdbx/src/v3/ranking/signals.rs",
@@ -28586,7 +28586,7 @@
           },
           {
             "path": "crates/abi-wdbx/src/v3/episode/store/query/project.rs",
-            "sha256": "50ba0cdefbcaeb32bf9a6660e7d0da7fc02d49884dc81a9fb1d6886688e86047"
+            "sha256": "9008e7ee925ec7ae25f592714a6991df570d0505b36a48bd2b7d0f53273ce1ea"
           },
           {
             "path": "crates/abi-wdbx/src/v3/ranking/signals.rs",
@@ -28649,7 +28649,7 @@
             },
             {
               "path": "crates/abi-wdbx/src/v3/episode/store/query/project.rs",
-              "sha256": "50ba0cdefbcaeb32bf9a6660e7d0da7fc02d49884dc81a9fb1d6886688e86047"
+              "sha256": "9008e7ee925ec7ae25f592714a6991df570d0505b36a48bd2b7d0f53273ce1ea"
             },
             {
               "path": "crates/abi-wdbx/src/v3/ranking/signals.rs",
@@ -28676,7 +28676,7 @@
           },
           {
             "path": "crates/abi-wdbx/src/v3/episode/store/query/project.rs",
-            "sha256": "50ba0cdefbcaeb32bf9a6660e7d0da7fc02d49884dc81a9fb1d6886688e86047"
+            "sha256": "9008e7ee925ec7ae25f592714a6991df570d0505b36a48bd2b7d0f53273ce1ea"
           },
           {
             "path": "crates/abi-wdbx/src/v3/ranking/signals.rs",
@@ -28739,7 +28739,7 @@
             },
             {
               "path": "crates/abi-wdbx/src/v3/episode/store/query/project.rs",
-              "sha256": "50ba0cdefbcaeb32bf9a6660e7d0da7fc02d49884dc81a9fb1d6886688e86047"
+              "sha256": "9008e7ee925ec7ae25f592714a6991df570d0505b36a48bd2b7d0f53273ce1ea"
             },
             {
               "path": "crates/abi-wdbx/src/v3/ranking/signals.rs",
@@ -28766,7 +28766,7 @@
           },
           {
             "path": "crates/abi-wdbx/src/v3/episode/store/query/project.rs",
-            "sha256": "50ba0cdefbcaeb32bf9a6660e7d0da7fc02d49884dc81a9fb1d6886688e86047"
+            "sha256": "9008e7ee925ec7ae25f592714a6991df570d0505b36a48bd2b7d0f53273ce1ea"
           },
           {
             "path": "crates/abi-wdbx/src/v3/ranking/signals.rs",
@@ -28829,7 +28829,7 @@
             },
             {
               "path": "crates/abi-wdbx/src/v3/episode/store/query/project.rs",
-              "sha256": "50ba0cdefbcaeb32bf9a6660e7d0da7fc02d49884dc81a9fb1d6886688e86047"
+              "sha256": "9008e7ee925ec7ae25f592714a6991df570d0505b36a48bd2b7d0f53273ce1ea"
             },
             {
               "path": "crates/abi-wdbx/src/v3/ranking/signals.rs",
@@ -28856,7 +28856,7 @@
           },
           {
             "path": "crates/abi-wdbx/src/v3/episode/store/query/project.rs",
-            "sha256": "50ba0cdefbcaeb32bf9a6660e7d0da7fc02d49884dc81a9fb1d6886688e86047"
+            "sha256": "9008e7ee925ec7ae25f592714a6991df570d0505b36a48bd2b7d0f53273ce1ea"
           },
           {
             "path": "crates/abi-wdbx/src/v3/ranking/signals.rs",
@@ -28919,7 +28919,7 @@
             },
             {
               "path": "crates/abi-wdbx/src/v3/episode/store/query/project.rs",
-              "sha256": "50ba0cdefbcaeb32bf9a6660e7d0da7fc02d49884dc81a9fb1d6886688e86047"
+              "sha256": "9008e7ee925ec7ae25f592714a6991df570d0505b36a48bd2b7d0f53273ce1ea"
             },
             {
               "path": "crates/abi-wdbx/src/v3/ranking/signals.rs",

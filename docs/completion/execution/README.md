@@ -40,6 +40,12 @@ unlisted dependencies, verify external raw logs, establish ABI agreement or
 prove behavior. A source change invalidates its observation until explicit audit;
 never automatically repin to hide drift.
 
+The [2026-12-19 reference review](evidence/2026-12-19-register-review/reference-refresh.json)
+records the measured changes to 172 current references across 13 files.
+They affect 87 candidate requirements and 10 local gaps. The register retains
+its original metadata, path sets, classifications, blockers and historical
+audits. All ten affected gaps have inspection references only for those paths.
+
 Studio keeps local substrate path dependencies. Old git-pin guidance and gate
 receipts do not override that decision. Inspection included Studio's AGENTS.md,
 native canonical adapter, browser storage, kernel/conformance tests, platform
