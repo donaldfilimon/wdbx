@@ -8,9 +8,13 @@ import { parseArgs } from 'node:util';
 import { storedWorkspace } from './stored-workspace.mjs';
 
 const {
-  values: { profile, screenshot },
+  values: { profile, screenshot, interrupt },
 } = parseArgs({
-  options: { profile: { type: 'string' }, screenshot: { type: 'string' } },
+  options: {
+    profile: { type: 'string' },
+    screenshot: { type: 'string' },
+    interrupt: { type: 'boolean' },
+  },
 });
 assert(
   profile,
@@ -273,7 +277,7 @@ async function repeat(page, saved) {
   );
 }
 
-try {
+async function persistence() {
   const saved = await launch('saved', 'teach', teach);
   const image = await launch('saved', 'restored and refused', (page) =>
     rejectAndDiscard(page, saved),
@@ -284,6 +288,15 @@ try {
   await launch('saved', 'reopened after discard', (page) =>
     repeat(page, saved),
   );
+  return image;
+}
+
+try {
+  const image = interrupt
+    ? await (
+        await import('./interrupted-import.mjs')
+      ).verifyInterruptedImport(launch, Boolean(screenshot))
+    : await persistence();
   if (image) await writeFile(screenshot, image, { flag: 'wx' });
 } finally {
   await rm(root, { recursive: true, force: true });
