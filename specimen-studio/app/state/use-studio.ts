@@ -38,6 +38,9 @@ import { useStudioTools } from '@/lib/webmcp';
 import { applyIdleReview, scheduleIdleMaintenance } from './idle-maintenance';
 import type { View } from './navigation';
 
+const specimenDownload =
+  'Specimen download started. To include the network, save both from Neural layers.';
+
 /** Specimen state and every handler the panels use; layout lives in Studio. */
 export function useStudio(
   nav: (v: View, section?: number) => void,
@@ -394,7 +397,7 @@ export function useStudio(
             'specimen.json',
             JSON.stringify(current.current, null, 2),
           );
-          announce('Specimen downloaded.');
+          announce(specimenDownload);
           setPrompt('');
           return;
         }
@@ -619,7 +622,7 @@ export function useStudio(
       `${state.name.replace(/[^a-z0-9]/gi, '-').toLowerCase()}.json`,
       JSON.stringify(state, null, 2),
     );
-    announce('Complete specimen downloaded.');
+    announce(specimenDownload);
   };
   const startOver = async () => {
     if (confirmingLoad.current) return;

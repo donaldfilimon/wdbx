@@ -65,6 +65,16 @@ async function saved(page, expected) {
 
 async function abortAt(page, boundary, baseline) {
   const dialog = await choose(page, replacement);
+  return abortConfirmation(page, dialog, boundary, baseline, replacement);
+}
+
+export async function abortConfirmation(
+  page,
+  dialog,
+  boundary,
+  baseline,
+  expected,
+) {
   await page.evaluate(
     ({ boundary, name }) => {
       const native = Object.getOwnPropertyDescriptor(
@@ -99,7 +109,7 @@ async function abortAt(page, boundary, baseline) {
         return req;
       };
     },
-    { boundary, name: replacement.name },
+    { boundary, name: expected.name },
   );
   const confirm = loadButton(dialog);
   await confirm.click();
@@ -116,8 +126,8 @@ async function abortAt(page, boundary, baseline) {
     boundary === 'network' ? ['active', 'network'] : ['active'],
   );
   assert.equal(attempt.aborted, true);
-  assert.equal(attempt.active.name, replacement.name);
-  assert.equal(attempt.network.layers.length, replacement.layers);
+  assert.equal(attempt.active.name, expected.name);
+  assert.equal(attempt.network.layers.length, expected.layers);
   assert.notDeepEqual(attempt.network, baseline.network);
   assert.deepEqual(await storedWorkspace(page), baseline);
   console.log(

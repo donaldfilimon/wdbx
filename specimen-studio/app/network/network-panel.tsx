@@ -1,5 +1,5 @@
 import { lazy, useEffect, useId, useMemo, useState } from 'react';
-import { Minus, Play, Plus, Shuffle } from 'lucide-react';
+import { Download, Minus, Play, Plus, Shuffle } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import {
@@ -29,10 +29,12 @@ import {
   traceStats,
 } from '@/lib/specimen/network-view';
 import {
+  downloadText,
   loadNetwork,
   persistNetwork,
   type StoredNetwork,
 } from '@/lib/specimen/storage';
+import { workspaceFile } from '@/lib/specimen/workspace-file';
 import type { Attachment, Specimen, SpecimenNode } from '@/lib/specimen/types';
 import { GraphChrome } from './graph-chrome';
 import { Viewport } from './viewport';
@@ -885,21 +887,27 @@ export function NetworkPanel({
   /** Bumped after an import persists a network, so this view reloads it. */
   reloadKey?: number;
 }) {
-  const [stored, setStored] = useState<StoredNetwork | null>(null);
+  const [stored, setStored] = useState<
+    (StoredNetwork & { epoch: number }) | null
+  >(null);
   // Bumped on every successful edit: remounts the builder so drafts and the
   // last trace never describe a network that no longer exists.
   const [version, setVersion] = useState(0);
   const [reads, setReads] = useState(0);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
+  const [exportError, setExportError] = useState('');
   const [busy, setBusy] = useState(false);
-  const network = stored?.network ?? null;
+  // Don't offer the previous decoder while a replacement is loading.
+  const network = stored?.epoch === reloadKey ? stored.network : null;
   useEffect(() => {
     let live = true;
     loadNetwork().then(
       (loaded) => {
         if (!live) return;
-        setStored(loaded);
+        setStored({ ...loaded, epoch: reloadKey });
+        setExportError('');
+        setStatus('');
         setVersion((v) => v + 1);
         setError('');
       },
@@ -933,7 +941,8 @@ export function NetworkPanel({
     setBusy(true);
     persistNetwork(next, stored.revision).then(
       (saved) => {
-        setStored(saved);
+        setStored({ ...saved, epoch: reloadKey });
+        setExportError('');
         setVersion((v) => v + 1);
         setError('');
         setStatus(sideEffect ? `${done} ${sideEffect}` : done);
@@ -947,11 +956,59 @@ export function NetworkPanel({
   };
   return (
     <div className="grid gap-4">
-      <p className="m-0 text-sm text-ink-soft">
-        {desktop
-          ? 'Desktop: this is the network cycles use for composition, saved in the WDBX journal.'
-          : 'Browser: this network is saved in this browser, and cycles here compose with it (imagine actions). The desktop app keeps its own network in the WDBX journal.'}
-      </p>
+      {desktop ? (
+        <p className="m-0 text-sm text-ink-soft">
+          Desktop: this is the network cycles use for composition, saved in the
+          WDBX journal.
+        </p>
+      ) : (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p
+            id="network-export-help"
+            className="m-0 max-w-prose text-sm text-ink-soft"
+          >
+            <strong>Save specimen</strong> leaves these layers in this browser.
+            To take them with you, download both and choose{' '}
+            <strong>Load</strong> in Studio. The file includes your notes and
+            conversation history.
+          </p>
+          <WButton
+            variant="outline"
+            disabled={!network || busy || Boolean(error)}
+            aria-describedby="network-export-help"
+            onClick={() => {
+              if (!network) return;
+              setStatus('');
+              try {
+                const name = specimen.name
+                  .toLowerCase()
+                  .replace(/[^a-z0-9]+/g, '-')
+                  .replace(/^-|-$/g, '');
+                downloadText(
+                  (name || 'specimen') + '-with-network.json',
+                  workspaceFile(specimen, network),
+                );
+                setExportError('');
+                setStatus('Specimen and network download started.');
+              } catch (e) {
+                setExportError(
+                  e instanceof Error
+                    ? e.message
+                    : 'Could not prepare the download.',
+                );
+              }
+            }}
+          >
+            <Download aria-hidden="true" size={16} />
+            Save specimen with network
+          </WButton>
+        </div>
+      )}
+      {exportError && (
+        <p role="alert" className="m-0 text-sm text-danger">
+          {exportError}
+        </p>
+      )}
       <output className="text-sm text-ink-soft">{status}</output>
       {error && (
         <div
