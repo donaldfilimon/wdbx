@@ -1,0 +1,75 @@
+{
+  "version": 1,
+  "S24": {
+    "input": "coastal station reads early morning wind from eastern buoy 15",
+    "start": 1767225600000,
+    "charge": {
+      "ref": "wind",
+      "text": "wind",
+      "subsystem": "chargebook",
+      "patternId": "text-v2:low:9b58e68145a79ca0e19957f3",
+      "value": "gust",
+      "valence": 0.5,
+      "intensity": 1,
+      "resourceId": ""
+    },
+    "elapsed": [0, 0, 0, 29999, 30000],
+    "expected": [
+      [0, 700000000, 100000000, 0],
+      [0, 450000000, 200000000, 30000],
+      [0, 450000000, 200000000, 30000],
+      [29999, 380918892, 169297286, 30000],
+      [30000, 580916776, 269296345, 30000]
+    ]
+  },
+  "S32": {
+    "mapping": [
+      { "recipient": "w0", "donor": "d0" },
+      { "recipient": "w1", "donor": "d1" },
+      { "recipient": "w2", "donor": "d2" },
+      { "recipient": "w3", "donor": "d3" }
+    ],
+    "expected": [
+      ["shuffled", 4, "w0", ["w4"]],
+      ["reversed", 4, "w0", ["w4"]],
+      ["remixed-tail", 5, null, []],
+      ["unmatched", 5, null, []]
+    ]
+  },
+  "S36": {
+    "inhibition": {
+      "id": "rule",
+      "recipient": "gone",
+      "donor": "source",
+      "slot": "old-slot",
+      "originalPattern": "2 + 3",
+      "originalAction": "5",
+      "equivalenceVersion": "v1",
+      "createdAt": "2026-01-01T00:00:00.000Z"
+    },
+    "pairs": [
+      ["2 + 3", "5"],
+      ["two plus three", "five"],
+      ["two + 3", "five"],
+      ["three plus two", "five"],
+      ["2 + 3", "4"],
+      ["not 2 + 3", "5"],
+      ["2 + 2", "5"],
+      ["5", "2 + 3"]
+    ],
+    "expected": [
+      "Invalid",
+      "Invalid",
+      "Invalid",
+      "accepted",
+      "accepted",
+      "accepted",
+      "accepted",
+      "accepted",
+      "Invalid",
+      "accepted",
+      "Invalid",
+      "UnresolvedInhibition"
+    ]
+  }
+}
