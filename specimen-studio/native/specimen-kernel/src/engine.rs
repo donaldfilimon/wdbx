@@ -6,6 +6,7 @@ use crate::{
     host::{Env, Host},
     language::{self, Expr, Scope},
     neural::{Network, Rng},
+    search::{MAX_ACTIVE_SCANS, ScanLimits},
 };
 use resources::ResourceIndex;
 use serde_json::{Value, json};
@@ -639,7 +640,8 @@ pub fn cycle_with_visual(
     // Search can visit different candidate indices concurrently. A score
     // belongs to one entry, input variant and origin in this cycle only.
     let mut scores: Vec<_> = (0..candidate_count).map(|_| OnceLock::new()).collect();
-    let eligible = host.search.find_all(
+    let active = number(&settings, "scanLimit", MAX_ACTIVE_SCANS as f64) as usize;
+    let eligible = host.search.find_comparisons(
         jobs.len(),
         &|index| {
             let job = &jobs[index];
@@ -652,8 +654,10 @@ pub fn cycle_with_visual(
                 >= number(&settings, "voteThreshold", 62.0)
         },
         number(&settings, "chunkSize", 256.) as usize,
-        (number(&settings, "maxRafts", 8.) as usize)
-            .min(number(&settings, "scanLimit", 1000.) as usize),
+        ScanLimits {
+            workers: number(&settings, "maxRafts", 8.) as usize,
+            active,
+        },
         cancel,
         &|covered, total| {
             progress(
@@ -692,7 +696,12 @@ pub fn cycle_with_visual(
             negation_skips += 1;
             continue;
         }
-        let mut evidence = cached.unwrap_or_else(|| compare_entry(entry, &input));
+        let mut evidence = match cached {
+            Some(score) => score,
+            None => host
+                .search
+                .compare_one(active, cancel, &|| compare_entry(entry, &input))?,
+        };
         let base = evidence.confidence;
         let strength = number(node, "strength", 5.);
         let threshold = number(&settings, "voteThreshold", 62.);
@@ -1094,6 +1103,7 @@ pub fn maintain(host: &Host<'_>, source: &Value, mode: &str, cancel: &AtomicBool
     let mut rng = Rng(number(&s["settings"], "seed", 104729.) as u64);
     let nodes = rows(&s, "nodes").to_vec();
     let sampled = mutation_sample(nodes.len(), &mut rng, cancel)?;
+    let active = number(&s["settings"], "scanLimit", MAX_ACTIVE_SCANS as f64) as usize;
     let mut remixed = false;
     'scan: for &wi in &sampled {
         for &di in &sampled {
@@ -1112,8 +1122,10 @@ pub fn maintain(host: &Host<'_>, source: &Value, mode: &str, cancel: &AtomicBool
             }
             for (ei, e) in rows(w, "entries").iter().enumerate() {
                 for donor in rows(d, "entries") {
-                    if language::score(text(e, "pattern"), text(donor, "pattern")).confidence < 80.
-                    {
+                    let score = host.search.compare_one(active, cancel, &|| {
+                        language::score(text(e, "pattern"), text(donor, "pattern"))
+                    })?;
+                    if score.confidence < 80. {
                         continue;
                     }
                     let pool = rows(e, "alternatives");

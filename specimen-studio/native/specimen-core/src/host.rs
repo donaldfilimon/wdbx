@@ -1,7 +1,7 @@
 use crate::{Result, scheduler};
 use specimen_kernel::{
     host::{Env, Host},
-    search::Search,
+    search::{MAX_ACTIVE_SCANS, ScanLimits, Search},
 };
 use std::{sync::atomic::AtomicBool, time::Instant};
 
@@ -55,6 +55,19 @@ impl NativeHost {
 /// The threaded raft scan behind the kernel's `Search` seam.
 pub struct RaftSearch;
 
+/// Image decoding and OCR have their own jobs. Matching an existing visual
+/// pattern uses the same active budget as a text pattern comparison.
+pub fn compare_visual(
+    specimen: &serde_json::Value,
+    image: &crate::vision::Analysis,
+    stored: &crate::vision::Analysis,
+    cancel: &AtomicBool,
+) -> Result<serde_json::Value> {
+    let limit =
+        crate::engine::number(&specimen["settings"], "scanLimit", MAX_ACTIVE_SCANS as f64) as usize;
+    scheduler::comparison(limit, cancel, || crate::vision::compare(image, stored))?
+}
+
 impl Search for RaftSearch {
     fn find_all(
         &self,
@@ -65,15 +78,37 @@ impl Search for RaftSearch {
         cancel: &AtomicBool,
         progress: &dyn Fn(usize, usize),
     ) -> Result<Vec<usize>> {
-        let items: Vec<usize> = (0..len).collect();
-        scheduler::raft_find_all_progress(
-            &items,
-            |i| predicate(*i),
+        self.find_comparisons(
+            len,
+            predicate,
             chunk,
-            workers,
+            ScanLimits {
+                workers,
+                active: MAX_ACTIVE_SCANS,
+            },
             cancel,
             progress,
         )
+    }
+    fn find_comparisons(
+        &self,
+        len: usize,
+        predicate: &(dyn Fn(usize) -> bool + Sync),
+        chunk: usize,
+        limits: ScanLimits,
+        cancel: &AtomicBool,
+        progress: &dyn Fn(usize, usize),
+    ) -> Result<Vec<usize>> {
+        let items: Vec<usize> = (0..len).collect();
+        scheduler::find_comparisons(&items, |i| predicate(*i), chunk, limits, cancel, progress)
+    }
+    fn compare_one(
+        &self,
+        active: usize,
+        cancel: &AtomicBool,
+        compare: &dyn Fn() -> crate::language::Score,
+    ) -> Result<crate::language::Score> {
+        scheduler::comparison(active, cancel, compare)
     }
 }
 

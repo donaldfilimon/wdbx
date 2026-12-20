@@ -212,6 +212,50 @@ async function boundaryCycles() {
   };
 }
 
+// Same generated originals as the native permit test. On the browser's
+// cooperative lane the observation is complete coverage, not parallelism.
+export async function activeScans() {
+  const state = addNode(
+    { ...seedSpecimen(), nodes: [], resources: [], attachments: [] },
+    { name: 'Target 0', pattern: 'station 0', action: 'Answer 0' },
+  );
+  Object.assign(state.settings, {
+    maxNodes: 2000,
+    voteThreshold: 100,
+    chunkSize: 256,
+    scanLimit: 2,
+  });
+  state.nodes = Array.from({ length: 1002 }, (_, i) => {
+    const node = structuredClone(state.nodes[0]);
+    node.ref = 'n' + i;
+    const entry = node.entries[0];
+    entry.id = 'e' + i;
+    entry.pattern = 'station ' + i;
+    entry.alternatives[0].id = 'a' + i;
+    entry.alternatives[0].action = 'Answer ' + i;
+    return node;
+  });
+  let trace;
+  const { cycle } = await runCycle(restored(state), 'station 1001', (steps) => {
+    trace = steps;
+  });
+  const checkpoints = trace
+    .filter((t) => t.covered !== undefined)
+    .map((t) => t.covered);
+  const scores = trace.find((t) => t.phase === 'Deep scan').scoringV1;
+  check(
+    cycle.votes.length === 1 && cycle.segments.length === 1,
+    'last entry must be the only winner',
+  );
+  return [
+    checkpoints,
+    scores.searchText,
+    scores.votingText,
+    cycle.votes[0].nodeRef,
+    cycle.segments[0].text,
+  ];
+}
+
 async function retrieval() {
   const { input, nodes, sizes, base, decoy } = fixture.S18;
   const rows = [];

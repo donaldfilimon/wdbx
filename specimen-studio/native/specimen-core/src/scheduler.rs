@@ -1,6 +1,7 @@
 use crate::{Result, error};
+use specimen_kernel::search::{MAX_ACTIVE_SCANS, ScanLimits};
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, VecDeque},
     sync::{
         Arc, Condvar, Mutex,
         atomic::{AtomicBool, Ordering},
@@ -189,34 +190,102 @@ pub struct RaftCursor {
     pub next_index: usize,
     pub found: Vec<usize>,
 }
-static COMPARISONS: (Mutex<usize>, Condvar) = (Mutex::new(0), Condvar::new());
-struct ComparisonPermit;
+#[cfg(test)]
+mod comparisons;
+
+// One native budget. The host API has no durable specimen identifier, so
+// overlapping requests conservatively honor the tightest active ceiling.
+// A lower limit waits for running work to drain. FIFO prevents new callers
+// with higher limits from overtaking it indefinitely.
+#[derive(Default)]
+struct ComparisonState {
+    active: usize,
+    limits: BTreeMap<usize, usize>,
+    waiting: VecDeque<u64>,
+    next: u64,
+}
+impl ComparisonState {
+    fn available(&self, limit: usize) -> bool {
+        self.active < limit
+            && self
+                .limits
+                .first_key_value()
+                .is_none_or(|(&ceiling, _)| self.active < ceiling)
+    }
+}
+
+static COMPARISONS: std::sync::LazyLock<(Mutex<ComparisonState>, Condvar)> =
+    std::sync::LazyLock::new(|| (Mutex::default(), Condvar::new()));
+
+struct ComparisonPermit(usize);
 impl ComparisonPermit {
-    fn acquire(cancel: &AtomicBool) -> Result<Self> {
-        let mut count = COMPARISONS.0.lock().unwrap();
-        while *count >= 1000 {
-            if cancel.load(Ordering::Relaxed) {
-                return Err(error("Cancelled", "Raft cancelled"));
+    fn acquire(limit: usize, cancel: &AtomicBool) -> Result<Self> {
+        if !(1..=MAX_ACTIVE_SCANS).contains(&limit) {
+            return Err(error("BudgetExceeded", "Invalid comparison ceiling"));
+        }
+        let (lock, ready) = &*COMPARISONS;
+        let mut state = lock.lock().unwrap();
+        if !state.waiting.is_empty() || !state.available(limit) {
+            let ticket = state.next;
+            state.next = state.next.wrapping_add(1);
+            state.waiting.push_back(ticket);
+            #[cfg(test)]
+            comparisons::waiting(cancel);
+            while state.waiting.front() != Some(&ticket) || !state.available(limit) {
+                if cancel.load(Ordering::Relaxed) {
+                    state.waiting.retain(|&id| id != ticket);
+                    ready.notify_all();
+                    return Err(error("Cancelled", "Raft cancelled"));
+                }
+                state = ready
+                    .wait_timeout(state, Duration::from_millis(5))
+                    .unwrap()
+                    .0;
             }
-            count = COMPARISONS
-                .1
-                .wait_timeout(count, Duration::from_millis(5))
-                .unwrap()
-                .0;
+            state.waiting.pop_front();
+            ready.notify_all();
         }
         if cancel.load(Ordering::Relaxed) {
             return Err(error("Cancelled", "Raft cancelled"));
         }
-        *count += 1;
-        Ok(Self)
+        state.active += 1;
+        *state.limits.entry(limit).or_default() += 1;
+        let permit = Self(limit);
+        drop(state);
+        #[cfg(test)]
+        comparisons::entered(cancel);
+        Ok(permit)
     }
 }
 impl Drop for ComparisonPermit {
     fn drop(&mut self) {
-        *COMPARISONS.0.lock().unwrap() -= 1;
-        COMPARISONS.1.notify_one();
+        let (lock, ready) = &*COMPARISONS;
+        let mut state = lock.lock().unwrap();
+        state.active -= 1;
+        let count = state.limits.get_mut(&self.0).unwrap();
+        *count -= 1;
+        if *count == 0 {
+            state.limits.remove(&self.0);
+        }
+        if !state.waiting.is_empty() {
+            ready.notify_all();
+        }
     }
 }
+
+pub(crate) fn comparison<T>(
+    limit: usize,
+    cancel: &AtomicBool,
+    work: impl FnOnce() -> T,
+) -> Result<T> {
+    let _permit = ComparisonPermit::acquire(limit, cancel)?;
+    let result = work();
+    if cancel.load(Ordering::Relaxed) {
+        return Err(error("Cancelled", "Raft cancelled"));
+    }
+    Ok(result)
+}
+
 impl RaftCursor {
     pub fn new(snapshot_id: impl Into<String>, total: usize, chunk: usize) -> Result<Self> {
         if chunk == 0 {
@@ -238,6 +307,27 @@ impl RaftCursor {
         workers: usize,
         cancel: &AtomicBool,
     ) -> Result<bool> {
+        self.advance_bounded(
+            snapshot_id,
+            items,
+            predicate,
+            ScanLimits {
+                workers,
+                active: MAX_ACTIVE_SCANS,
+            },
+            cancel,
+        )
+    }
+
+    fn advance_bounded<T: Sync, F: Fn(&T) -> bool + Sync>(
+        &mut self,
+        snapshot_id: &str,
+        items: &[T],
+        predicate: &F,
+        limits: ScanLimits,
+        cancel: &AtomicBool,
+    ) -> Result<bool> {
+        let workers = limits.workers.min(limits.active);
         if snapshot_id != self.snapshot_id || items.len() != self.total {
             return Err(error(
                 "StaleRevision",
@@ -265,8 +355,7 @@ impl RaftCursor {
                     scope.spawn(move || {
                         let mut found = Vec::new();
                         for (i, v) in p.iter().enumerate() {
-                            let _permit = ComparisonPermit::acquire(cancel)?;
-                            if predicate(v) {
+                            if comparison(limits.active, cancel, || predicate(v))? {
                                 found.push(start + index * size + i);
                             }
                         }
@@ -307,9 +396,29 @@ pub fn raft_find_all_progress<T: Sync, F: Fn(&T) -> bool + Sync>(
     cancel: &AtomicBool,
     progress: &dyn Fn(usize, usize),
 ) -> Result<Vec<usize>> {
+    find_comparisons(
+        items,
+        predicate,
+        chunk,
+        ScanLimits {
+            workers,
+            active: MAX_ACTIVE_SCANS,
+        },
+        cancel,
+        progress,
+    )
+}
+pub(crate) fn find_comparisons<T: Sync, F: Fn(&T) -> bool + Sync>(
+    items: &[T],
+    predicate: F,
+    chunk: usize,
+    limits: ScanLimits,
+    cancel: &AtomicBool,
+    progress: &dyn Fn(usize, usize),
+) -> Result<Vec<usize>> {
     let mut cursor = RaftCursor::new("cycle-snapshot", items.len(), chunk)?;
     loop {
-        let done = cursor.advance("cycle-snapshot", items, &predicate, workers, cancel)?;
+        let done = cursor.advance_bounded("cycle-snapshot", items, &predicate, limits, cancel)?;
         progress(cursor.next_index, items.len());
         if done {
             return Ok(cursor.found);

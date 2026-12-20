@@ -2,9 +2,10 @@
 use serde_json::{Value, json};
 use specimen_core::{
     Result, engine, error,
+    host::compare_visual,
     models::Models,
-    persistence::Store,
-    scheduler::{Priority, Scheduler},
+    persistence::{Snapshot, Store},
+    scheduler::{Job, Priority, Scheduler},
     vision::{self, Focus},
 };
 use std::{
@@ -26,6 +27,13 @@ fn revision(r: &Value) -> Result<u64> {
     r["revision"]
         .as_u64()
         .ok_or_else(|| error("MalformedInput", "Missing revision"))
+}
+// Recheck under the writer lock. A job can be cancelled while waiting for
+// a visual lookup to release the store. Once admitted, report the actual
+// commit outcome even if cancellation arrives during the durable write.
+fn commit_job(store: &mut Store, job: &Job<'_>, expected: u64, next: Snapshot) -> Result<Snapshot> {
+    job.check()?;
+    store.commit(expected, next)
 }
 fn invoke(state: Arc<AppState>, r: Value, progress: Channel<Value>) -> Result<Value> {
     let op = value(&r, "op")?;
@@ -123,7 +131,7 @@ fn invoke(state: Arc<AppState>, r: Value, progress: Channel<Value>) -> Result<Va
             };
             job.check()?;
             let mut store = state.store.lock().unwrap();
-            let snapshot = store.commit(revision(&r)?, next)?;
+            let snapshot = commit_job(&mut store, &job, revision(&r)?, next)?;
             if op == "maintenance" && r["mode"] == "phagy" {
                 // The commit is already durable. Failing here would leave the
                 // UI on the old revision, and every later save would be stale.
@@ -177,13 +185,19 @@ fn invoke(state: Arc<AppState>, r: Value, progress: Channel<Value>) -> Result<Va
             let asset = store.put_asset(&bytes)?;
             let mut matches = Vec::new();
             for visual in &store.snapshot.visuals {
+                job.check()?;
                 if let Ok(other) =
                     serde_json::from_value::<vision::Analysis>(visual["analysis"].clone())
                     && other.pattern_id == analysis.pattern_id
                 {
-                    matches.push(json!({"nodeRef":visual["nodeRef"],"name":visual["name"],"score":vision::compare(&analysis,&other)?}));
+                    let score =
+                        compare_visual(&store.snapshot.specimen, &analysis, &other, &job.cancel)?;
+                    matches.push(
+                        json!({"nodeRef":visual["nodeRef"],"name":visual["name"],"score":score}),
+                    );
                 }
             }
+            job.check()?;
             Ok(json!({"analysis":analysis,"asset":asset,"matches":matches}))
         }
         "runVisual" => {
@@ -204,12 +218,13 @@ fn invoke(state: Arc<AppState>, r: Value, progress: Channel<Value>) -> Result<Va
             let analysis = vision::analyze(&bytes, focus, None, &job.cancel)?;
             let mut scores = std::collections::BTreeMap::new();
             for visual in &next.visuals {
+                job.check()?;
                 let original: vision::Analysis =
                     serde_json::from_value(visual["analysis"].clone())?;
                 if analysis.pattern_id != original.pattern_id {
                     continue;
                 }
-                let comparison = vision::compare(&analysis, &original)?;
+                let comparison = compare_visual(&next.specimen, &analysis, &original, &job.cancel)?;
                 let score = specimen_core::language::Score {
                     similarity: engine::number(&comparison, "similarity", 0.),
                     dissimilarity: engine::number(&comparison, "dissimilarity", 100.),
@@ -245,7 +260,7 @@ fn invoke(state: Arc<AppState>, r: Value, progress: Channel<Value>) -> Result<Va
                 *last = cycle.clone();
             }
             job.check()?;
-            let snapshot = state.store.lock().unwrap().commit(revision(&r)?, next)?;
+            let snapshot = commit_job(&mut state.store.lock().unwrap(), &job, revision(&r)?, next)?;
             Ok(json!({"snapshot":snapshot,"cycle":cycle}))
         }
         "learnVisual" => {
@@ -559,6 +574,62 @@ mod tests {
     use super::*;
     use std::sync::atomic::{AtomicBool, Ordering};
     use tauri::ipc::InvokeResponseBody;
+
+    #[test]
+    fn cancelled_job_waiting_for_store_cannot_commit() {
+        let root = std::env::temp_dir().join(format!("wdbx-lock-{}", uuid::Uuid::new_v4()));
+        let store = Mutex::new(Store::open(&root).unwrap());
+        let scheduler = Scheduler::default();
+        let original = {
+            let mut guard = store.lock().unwrap();
+            guard
+                .edit(
+                    0,
+                    serde_json::from_str(include_str!("../../conformance/starter.json")).unwrap(),
+                )
+                .unwrap()
+        };
+        let mut next = original.clone();
+        next.specimen["name"] = json!("Must not commit");
+        let (started, waiting) = std::sync::mpsc::channel();
+        let result = std::thread::scope(|threads| {
+            let held = store.lock().unwrap();
+            let worker = threads.spawn(|| {
+                let job =
+                    scheduler.begin_state("blocked".into(), None, 30, Priority::Foreground)?;
+                job.check()?;
+                assert!(matches!(
+                    store.try_lock(),
+                    Err(std::sync::TryLockError::WouldBlock)
+                ));
+                started.send(()).unwrap();
+                let mut guard = store.lock().unwrap();
+                commit_job(&mut guard, &job, original.revision, next)
+            });
+            waiting
+                .recv_timeout(std::time::Duration::from_secs(10))
+                .unwrap();
+            scheduler.cancel("blocked");
+            assert_eq!(held.snapshot.revision, original.revision);
+            drop(held);
+            worker.join().unwrap()
+        });
+        assert!(scheduler.active().is_empty());
+        let before = serde_json::to_value(&original).unwrap();
+        let current = serde_json::to_value(&store.lock().unwrap().snapshot).unwrap();
+        drop(store);
+        let reopened = Store::open(&root).unwrap();
+        let durable = serde_json::to_value(&reopened.snapshot).unwrap();
+        drop(reopened);
+        std::fs::remove_dir_all(root).unwrap();
+        assert_eq!(durable["revision"], before["revision"]);
+        assert_eq!(
+            result.expect_err("a cancelled job committed").code,
+            "Cancelled"
+        );
+        assert_eq!(current, before);
+        assert_eq!(durable, before);
+    }
 
     #[test]
     fn invoke_cancellation_before_commit_preserves_revision_and_releases_job() {

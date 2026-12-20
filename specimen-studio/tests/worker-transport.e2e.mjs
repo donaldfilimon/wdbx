@@ -167,6 +167,19 @@ try {
   assert.deepEqual(dispatched.observations.s37, fixture.S37.expected);
   assert.deepEqual(dispatched.observations.schedule, fixture.S37.schedule);
   for (const enabled of [false, true]) {
+    const wave = await replay(enabled, (page) =>
+      page.evaluate(async () => {
+        const probe = await import('/probe.js');
+        const observed = await probe.activeScans();
+        return { ...probe.traffic(), observed };
+      }),
+    );
+    assert.deepEqual(wave, {
+      starts: enabled ? 1 : 0,
+      jobs: enabled ? ['cycle'] : [],
+      observed: [[256, 512, 768, 1002], 1002, 0, 'n1001', 'Answer 1001'],
+    });
+    console.log('active-scans-v1', JSON.stringify(wave));
     const result = await replay(enabled, (page) =>
       page.evaluate(async () => {
         const probe = await import('/probe.js');

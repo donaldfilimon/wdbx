@@ -80,6 +80,15 @@ pub fn raft_plan(len: usize, chunk: usize, workers: usize, limit: usize) -> Resu
     })
 }
 
+pub const MAX_ACTIVE_SCANS: usize = 1_000;
+
+/// Worker parallelism for one scan and the shared ceiling on active work.
+#[derive(Clone, Copy)]
+pub struct ScanLimits {
+    pub workers: usize,
+    pub active: usize,
+}
+
 /// Finds every index in `0..len` whose predicate holds, in index order.
 /// Natively this is the threaded raft scan; the kernel ships a sequential one.
 pub trait Search: Sync {
@@ -92,6 +101,43 @@ pub trait Search: Sync {
         cancel: &AtomicBool,
         progress: &dyn Fn(usize, usize),
     ) -> Result<Vec<usize>>;
+
+    /// Single-lane hosts already serialize their comparisons. Threaded hosts
+    /// must also enforce the active ceiling across concurrent invocations.
+    fn find_comparisons(
+        &self,
+        len: usize,
+        predicate: &(dyn Fn(usize) -> bool + Sync),
+        chunk: usize,
+        limits: ScanLimits,
+        cancel: &AtomicBool,
+        progress: &dyn Fn(usize, usize),
+    ) -> Result<Vec<usize>> {
+        self.find_all(
+            len,
+            predicate,
+            chunk,
+            limits.workers.min(limits.active),
+            cancel,
+            progress,
+        )
+    }
+
+    /// A direct pattern comparison outside a raft, e.g. an attached remainder.
+    fn compare_one(
+        &self,
+        active: usize,
+        cancel: &AtomicBool,
+        compare: &dyn Fn() -> crate::language::Score,
+    ) -> Result<crate::language::Score> {
+        if !(1..=MAX_ACTIVE_SCANS).contains(&active) {
+            return Err(error("BudgetExceeded", "Invalid comparison ceiling"));
+        }
+        if cancel.load(Ordering::Relaxed) {
+            return Err(error("Cancelled", "Comparison cancelled"));
+        }
+        Ok(compare())
+    }
 }
 
 /// Single-threaded search with the raft's chunking, validation and progress.
