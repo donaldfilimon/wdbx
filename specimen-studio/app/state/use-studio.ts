@@ -1,7 +1,6 @@
 'use client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  adaptImport,
   applyCommand,
   formatKernelError,
   maintenance,
@@ -13,7 +12,6 @@ import {
   initKernel,
   migrateIds,
   PLACEHOLDER,
-  type Network,
   type Undo,
 } from '@/lib/specimen/kernel';
 import { kernelUrls } from '@/lib/specimen/kernel-url';
@@ -22,17 +20,16 @@ import {
   downloadText,
   loadWorkspace,
   persistWorkspace,
-  replaceWorkspace,
+  WorkspaceChanged,
 } from '@/lib/specimen/storage';
 import { type Specimen, type TraceStep } from '@/lib/specimen/types';
 
+import { isDesktop, nativeReview, exportNative } from '@/lib/specimen/native';
 import {
-  isDesktop,
-  nativeReview,
-  exportNative,
-  importNative,
-  importNativeBytes,
-} from '@/lib/specimen/native';
+  applyReplacement,
+  prepareReplacement,
+  type Replacement,
+} from '@/lib/specimen/replacement';
 import { recordAgentAudit, type AgentAudit } from '@/lib/specimen/agent-policy';
 import { useStudioTools } from '@/lib/webmcp';
 import { applyIdleReview, scheduleIdleMaintenance } from './idle-maintenance';
@@ -71,11 +68,12 @@ export function useStudio(
     >(null),
     [nodePattern, setNodePattern] = useState<string | undefined>(),
     [editing, setEditing] = useState<string | undefined>(),
-    [pendingLoad, setPendingLoad] = useState<Specimen | null>(null),
-    [pendingNetwork, setPendingNetwork] = useState<Network | null>(null),
-    [pendingSummary, setPendingSummary] = useState(''),
-    [pendingKind, setPendingKind] = useState('specimen'),
-    [replacementError, setReplacementError] = useState(''),
+    [replacement, setReplacement] = useState<Replacement | null>(null),
+    [replacing, setReplacing] = useState(false),
+    [replacementError, setReplacementError] = useState<{
+      message: string;
+      stale: boolean;
+    } | null>(null),
     [networkEpoch, setNetworkEpoch] = useState(0),
     [replies, setReplies] = useState<{ id: number; text: string }[]>([]);
   const fileRef = useRef<HTMLInputElement>(null),
@@ -89,6 +87,8 @@ export function useStudio(
     undoStack = useRef<Undo[]>([]),
     replySeq = useRef(0),
     agentDecision = useRef<((ok: boolean) => void) | null>(null),
+    reviewTicket = useRef(0),
+    alreadyStored = useRef<Specimen | null>(null),
     confirmingLoad = useRef(false);
   const selectedNode =
     state.nodes.find((n) => n.ref === selected) ?? state.nodes[0];
@@ -127,19 +127,58 @@ export function useStudio(
       setError(formatKernelError(e));
     }
   }, []);
+  const closeDialog = useCallback(() => {
+    if (confirmingLoad.current) return;
+    reviewTicket.current++;
+    setDialog(null);
+    setReplacement(null);
+    setReplacementError(null);
+  }, []);
+  const reviewReplacement = useCallback(
+    async (input: File | 'picker' | 'reset') => {
+      if (confirmingLoad.current) return;
+      const ticket = ++reviewTicket.current;
+      const before = current.current;
+      try {
+        const pending = await prepareReplacement(input, () => {
+          if (current.current !== before || ticket !== reviewTicket.current)
+            throw new WorkspaceChanged();
+        });
+        if (!pending || ticket !== reviewTicket.current) return;
+        setError('');
+        setReplacement(pending);
+        setReplacementError(null);
+        setDialog(input === 'reset' ? 'reset' : 'load');
+      } catch (error) {
+        if (ticket === reviewTicket.current)
+          setError(
+            error instanceof Error
+              ? error.message
+              : 'Could not read the specimen.',
+          );
+      }
+    },
+    [],
+  );
   const openDialog = useCallback(
     (
-      next: 'node' | 'resource' | 'load' | 'reset' | 'attach',
+      next: 'node' | 'resource' | 'reset' | 'attach',
       preserveReturn = false,
       pattern?: string,
     ) => {
+      if (confirmingLoad.current) return;
       if (!preserveReturn && document.activeElement instanceof HTMLElement)
         dialogReturnRef.current = document.activeElement;
+      if (next === 'reset') {
+        void reviewReplacement('reset');
+        return;
+      }
+      reviewTicket.current++;
+      setReplacement(null);
       setNodePattern(next === 'node' ? pattern : undefined);
-      setReplacementError('');
       setDialog(next);
     },
-    [],
+    [reviewReplacement],
   );
   useEffect(() => {
     if (dialog !== null || !dialogReturnRef.current) return;
@@ -169,6 +208,10 @@ export function useStudio(
   }, [commit]);
   useEffect(() => {
     if (!hydrated || !storageEnabled) return;
+    // A confirmed replacement was already committed atomically. Do not
+    // overwrite a later change from another tab with a delayed second save.
+    if (alreadyStored.current === state) return;
+    alreadyStored.current = null;
     queueMicrotask(() => setSaveStatus('Saving…'));
     let live = true;
     const t = setTimeout(() => {
@@ -257,9 +300,9 @@ export function useStudio(
     };
   }, [idleMin, idleMax, maintenanceEnabled, hydrated, commit]);
   useEffect(() => {
-    if (busy) idleRef.current?.pause();
+    if (busy || replacement) idleRef.current?.pause();
     else idleRef.current?.resume();
-  }, [busy, idleMin, idleMax, maintenanceEnabled, hydrated]);
+  }, [busy, replacement, idleMin, idleMax, maintenanceEnabled, hydrated]);
   const reviewContext = useCallback(async () => {
     if (busy || abortRef.current) return;
     const controller = new AbortController();
@@ -325,12 +368,13 @@ export function useStudio(
       undoStack.current = [];
       setRunOutcome('idle');
       setTrace([]);
+      alreadyStored.current = specimen;
+      setSaveStatus('Stored on this device');
       commit(specimen);
       if (networkChanged) setNetworkEpoch((epoch) => epoch + 1);
       setStorageEnabled(true);
       setDialog(null);
-      setPendingLoad(null);
-      setPendingNetwork(null);
+      setReplacement(null);
       setSelected('');
       setError('');
       announce(message);
@@ -402,14 +446,8 @@ export function useStudio(
           return;
         }
         if (directive.name === 'loadSpecimen') {
-          if (isDesktop()) {
-            void importNative()
-              .then((snapshot) => {
-                if (snapshot?.specimen)
-                  swapIn(snapshot.specimen, 'Specimen loaded.', true);
-              })
-              .catch((e) => setError(formatKernelError(e)));
-          } else fileRef.current?.click();
+          if (isDesktop()) void reviewReplacement('picker');
+          else fileRef.current?.click();
           setPrompt('');
           return;
         }
@@ -519,7 +557,7 @@ export function useStudio(
       pushUndo,
       reply,
       revealDock,
-      swapIn,
+      reviewReplacement,
     ],
   );
   const auditAgent = useCallback(
@@ -624,66 +662,34 @@ export function useStudio(
     );
     announce(specimenDownload);
   };
-  const startOver = async () => {
-    if (confirmingLoad.current) return;
-    confirmingLoad.current = true;
-    setReplacementError('');
-    try {
-      const starter = seedSpecimen();
-      await replaceWorkspace(starter);
-      swapIn(starter, 'Starter specimen ready.');
-    } catch (e) {
-      setReplacementError(
-        e instanceof Error ? e.message : 'Could not start over.',
-      );
-    } finally {
-      confirmingLoad.current = false;
-    }
-  };
   const load = async (file?: File) => {
-    if (!file) return;
-    try {
-      if (file.size > 20 * 1024 * 1024)
-        throw new Error('Choose a specimen file smaller than 20 MB.');
-      if (file.name.toLowerCase().endsWith('.wdbxspecimen')) {
-        if (!isDesktop())
-          throw new Error('Open .wdbxspecimen files in the desktop app.');
-        const snapshot = await importNativeBytes(
-          new Uint8Array(await file.arrayBuffer()),
-        );
-        if (snapshot.specimen)
-          swapIn(snapshot.specimen, 'Specimen loaded.', true);
-        return;
-      }
-      const adapted = adaptImport(await file.text(), file.name);
-      setPendingLoad(adapted.specimen);
-      setPendingNetwork(adapted.network);
-      setPendingSummary(adapted.summary);
-      setPendingKind(adapted.kind);
-      openDialog('load', true);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not read the specimen.');
-    } finally {
-      if (fileRef.current) fileRef.current.value = '';
-    }
+    if (fileRef.current) fileRef.current.value = '';
+    if (file) await reviewReplacement(file);
   };
   const confirmLoad = async () => {
-    if (!pendingLoad || confirmingLoad.current) return;
+    if (!replacement || confirmingLoad.current || replacementError?.stale)
+      return;
     confirmingLoad.current = true;
-    setReplacementError('');
+    setReplacing(true);
+    setReplacementError(null);
     try {
-      await replaceWorkspace(pendingLoad, pendingNetwork);
-      swapIn(
-        pendingLoad,
-        pendingSummary || 'Specimen loaded.',
-        !!pendingNetwork,
-      );
-    } catch (e) {
-      setReplacementError(
-        e instanceof Error ? e.message : 'Could not load the specimen.',
-      );
+      const { specimen, message, networkChanged } =
+        await applyReplacement(replacement);
+      swapIn(specimen, message, networkChanged);
+    } catch (error) {
+      const stale =
+        (error as { code?: string } | null)?.code === 'StaleRevision';
+      setReplacementError({
+        stale,
+        message: stale
+          ? 'The workspace changed during review. Cancel and refresh before choosing again.'
+          : error instanceof Error
+            ? error.message
+            : 'Could not replace the workspace.',
+      });
     } finally {
       confirmingLoad.current = false;
+      setReplacing(false);
     }
   };
   const setDialogReturn = (target: HTMLElement | null) => {
@@ -697,18 +703,14 @@ export function useStudio(
     openDialog,
     nodePattern,
     dialog,
-    setDialog,
+    closeDialog,
     editing,
     setEditing,
-    pendingLoad,
-    setPendingLoad,
-    pendingNetwork,
-    pendingSummary,
-    pendingKind,
+    replacement,
+    replacing,
     replacementError,
     networkEpoch,
     confirmLoad,
-    startOver,
     saveStatus,
     storageEnabled,
     setStorageEnabled,

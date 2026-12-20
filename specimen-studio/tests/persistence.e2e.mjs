@@ -9,7 +9,15 @@ import { origin, routeOfflineStudio } from './offline-studio.mjs';
 import { storedWorkspace } from './stored-workspace.mjs';
 
 const {
-  values: { profile, screenshot, interrupt, idle, history, exchange },
+  values: {
+    profile,
+    screenshot,
+    interrupt,
+    idle,
+    history,
+    exchange,
+    replacement,
+  },
 } = parseArgs({
   options: {
     profile: { type: 'string' },
@@ -18,6 +26,7 @@ const {
     idle: { type: 'boolean' },
     history: { type: 'boolean' },
     exchange: { type: 'boolean' },
+    replacement: { type: 'boolean' },
   },
 });
 assert(
@@ -317,7 +326,22 @@ async function persistence() {
 }
 
 try {
-  if (exchange) {
+  if (replacement) {
+    assert(
+      !idle && !history && !interrupt && !exchange,
+      'Run --replacement separately',
+    );
+    const { verifyReplacement } = await import('./replacement.mjs');
+    await verifyReplacement({
+      launch,
+      button,
+      field,
+      run,
+      teach,
+      answer,
+      screenshot,
+    });
+  } else if (exchange) {
     assert(!idle && !history && !interrupt, 'Run --exchange separately');
     const { verifyExchange } = await import('./workspace-exchange.mjs');
     await verifyExchange({

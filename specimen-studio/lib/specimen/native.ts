@@ -68,15 +68,43 @@ export function persistNative(specimen: Specimen) {
     );
   });
 }
-/** Reset or load: the store keeps a recovery copy of what was there. */
-export function replaceNative(specimen: Specimen, network?: Network | null) {
-  return nativeOperation<NativeSnapshot>({ op: 'replace', specimen, network });
+export interface NativeDestination {
+  kind: 'desktop';
+  revision: number;
+  check: () => void;
 }
-export function importNativeBytes(bytes: Uint8Array) {
-  return nativeOperation<NativeSnapshot>({
-    op: 'importBytes',
-    bytes: Array.from(bytes),
-  });
+/** Bind the snapshot the editor accepted, never an unseen later revision. */
+export function nativeDestination(check: () => void): NativeDestination {
+  return { kind: 'desktop', revision, check };
+}
+/** Reset or load: the store keeps a recovery copy of what was there. */
+export function replaceNative(
+  specimen: Specimen,
+  network?: Network | null,
+  expected?: NativeDestination,
+) {
+  return nativeOperation<NativeSnapshot>(
+    { op: 'replace', specimen, network },
+    undefined,
+    expected,
+  );
+}
+export function importNativeBytes(
+  bytes: Uint8Array,
+  expected: NativeDestination,
+) {
+  return nativeOperation<NativeSnapshot>(
+    { op: 'importBytes', bytes: Array.from(bytes) },
+    undefined,
+    expected,
+  );
+}
+export function importNativePath(path: string, expected: NativeDestination) {
+  return nativeOperation<NativeSnapshot>(
+    { op: 'import', path },
+    undefined,
+    expected,
+  );
 }
 export async function runNative(
   source: Specimen,
@@ -138,9 +166,21 @@ export async function nativeReview(
 export function nativeOperation<T>(
   request: Record<string, unknown>,
   progress?: (event: Record<string, unknown>) => void,
+  expected?: NativeDestination,
 ) {
   const operation = async () => {
-    const result = await callNative<T>({ ...request, revision }, progress);
+    // Recheck inside the queue, after earlier edits. Rust checks the same
+    // revision under the store lock if an unobserved writer has advanced it.
+    expected?.check();
+    if (expected && revision !== expected.revision)
+      throw new NativeError(
+        'StaleRevision',
+        'The destination workspace changed.',
+      );
+    const result = await callNative<T>(
+      { ...request, revision: expected?.revision ?? revision },
+      progress,
+    );
     const r = result as { snapshot?: NativeSnapshot; schema?: string };
     if (r.snapshot) acceptSnapshot(r.snapshot);
     else if (r.schema === 'wdbx.native.v2')
@@ -170,15 +210,13 @@ export async function exportNative() {
   if (path) await nativeOperation({ op: 'export', path });
   return !!path;
 }
-export async function importNative() {
+export async function pickNativeWorkspace() {
   const { open } = await import('@tauri-apps/plugin-dialog');
   const path = await open({
     multiple: false,
     filters: [{ name: 'WDBX specimen', extensions: ['wdbxspecimen', 'json'] }],
   });
-  if (typeof path === 'string')
-    return await nativeOperation<NativeSnapshot>({ op: 'import', path });
-  return null;
+  return typeof path === 'string' ? path : null;
 }
 export async function pickNativeFile() {
   const { open } = await import('@tauri-apps/plugin-dialog');

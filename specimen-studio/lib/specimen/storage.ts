@@ -2,6 +2,8 @@ import {
   isDesktop,
   loadNative,
   loadNativeNetwork,
+  nativeDestination,
+  type NativeDestination,
   persistNative,
   persistNativeNetwork,
   replaceNative,
@@ -70,13 +72,58 @@ export async function readStoredWorkspace(): Promise<Specimen | null> {
     };
   });
 }
-/** Replace both records in one transaction when an import supplies a network. */
+export class WorkspaceChanged extends Error {
+  readonly code = 'StaleRevision';
+  constructor() {
+    super('The destination workspace changed.');
+  }
+}
+interface BrowserDestination {
+  kind: 'browser';
+  active?: string;
+  network?: string;
+  check: () => void;
+}
+export type Destination = NativeDestination | BrowserDestination;
+
+/** IndexedDB has no revision column. Capture both stored records in one read. */
+export async function captureDestination(
+  check: () => void,
+): Promise<Destination> {
+  if (isDesktop()) return nativeDestination(check);
+  const db = await open();
+  try {
+    return await new Promise<BrowserDestination>((resolve, reject) => {
+      const tx = db.transaction('workspace');
+      const store = tx.objectStore('workspace');
+      const active = store.get('active');
+      const network = store.get('network');
+      tx.onabort = () => reject(tx.error);
+      tx.oncomplete = () => {
+        try {
+          resolve({
+            kind: 'browser',
+            active: JSON.stringify(active.result),
+            network: JSON.stringify(network.result),
+            check,
+          });
+        } catch (error) {
+          reject(error);
+        }
+      };
+    });
+  } finally {
+    db.close();
+  }
+}
 export async function replaceWorkspace(
   state: Specimen,
-  network?: Network | null,
+  network: Network | null,
+  expected: Destination,
 ): Promise<void> {
-  if (isDesktop()) await replaceNative(state, network);
-  else await writeBrowserWorkspace(state, network);
+  if (expected.kind === 'desktop')
+    await replaceNative(state, network, expected);
+  else await writeBrowserWorkspace(state, network, expected);
 }
 export async function persistWorkspace(state: Specimen): Promise<void> {
   if (isDesktop()) return persistNative(state);
@@ -85,29 +132,50 @@ export async function persistWorkspace(state: Specimen): Promise<void> {
 async function writeBrowserWorkspace(
   state?: Specimen,
   network?: Network | null,
+  expected?: BrowserDestination,
 ): Promise<void> {
   const db = await open();
   try {
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction('workspace', 'readwrite');
       const store = tx.objectStore('workspace');
+      let failure: unknown;
       tx.oncomplete = () => resolve();
       // Quota failures can abort a transaction without a request error.
       tx.onabort = () =>
         reject(
-          new Error(
-            state
-              ? 'Your changes could not be stored on this device. Download a specimen file to preserve them.'
-              : 'The network could not be stored on this device.',
-          ),
+          failure ??
+            new Error(
+              state
+                ? 'Your changes could not be stored on this device. Download a specimen file to preserve them.'
+                : 'The network could not be stored on this device.',
+            ),
         );
-      try {
-        if (state) store.put(state, 'active');
-        if (network) store.put(network, 'network');
-      } catch (error) {
-        // A synchronous clone error must also roll back the first put.
-        tx.abort();
-        reject(error);
+      const write = (active?: unknown, decoder?: unknown) => {
+        try {
+          if (expected) {
+            expected.check();
+            if (
+              JSON.stringify(active) !== expected.active ||
+              JSON.stringify(decoder) !== expected.network
+            )
+              throw new WorkspaceChanged();
+          }
+          if (state) store.put(state, 'active');
+          if (network) store.put(network, 'network');
+        } catch (error) {
+          // A synchronous clone error must also roll back the first put.
+          failure = error;
+          tx.abort();
+        }
+      };
+      if (expected) {
+        // Compare and replace in this same transaction, including on retry.
+        const active = store.get('active');
+        const decoder = store.get('network');
+        decoder.onsuccess = () => write(active.result, decoder.result);
+      } else {
+        write();
       }
     });
   } finally {
