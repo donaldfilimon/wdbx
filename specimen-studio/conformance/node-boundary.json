@@ -1,0 +1,14 @@
+{
+  "input": "station 10",
+  "alias": "station ten",
+  "missing": "station 99",
+  "entryCapacity": 20,
+  "lastStation": 40,
+  "aliasAction": "Spelled reading",
+  "primaryAction": "Reading 10",
+  "threshold": 100,
+  "chunkSize": 13,
+  "checkpoints": [13, 26, 39, 42],
+  "expectedNodes": 23,
+  "expectedCandidates": 42
+}
