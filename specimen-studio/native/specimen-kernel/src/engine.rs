@@ -1,9 +1,13 @@
+mod alignment;
+pub(crate) use alignment::validate_lineage;
+mod resources;
 use crate::{
     Result, error,
     host::{Env, Host},
     language::{self, Expr, Scope},
     neural::{Network, Rng},
 };
+use resources::ResourceIndex;
 use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -96,6 +100,7 @@ pub fn validate(s: &Value) -> Result<()> {
             return Err(error("BudgetExceeded", "Collection exceeds native budget"));
         }
     }
+    validate_lineage(s)?;
     for h in rows(s, "history") {
         if text(h, "id").is_empty()
             || !h["segments"].is_array()
@@ -198,92 +203,6 @@ fn pick<'a>(items: &'a [Value], key: &str, rng: &mut Rng) -> Option<&'a Value> {
     }
     items.last()
 }
-struct ResourceIndex<'a> {
-    by_id: BTreeMap<String, Vec<&'a Value>>,
-}
-impl<'a> ResourceIndex<'a> {
-    fn new(state: &'a Value) -> Self {
-        let mut by_id: BTreeMap<String, Vec<&Value>> = BTreeMap::new();
-        for resource in rows(state, "resources") {
-            for key in [text(resource, "ref"), text(resource, "patternId")] {
-                if !key.is_empty() {
-                    by_id.entry(key.into()).or_default().push(resource);
-                }
-            }
-            by_id
-                .entry(language::identify(text(resource, "text")).id)
-                .or_default()
-                .push(resource);
-            if !text(resource, "resourceId").is_empty() {
-                by_id
-                    .entry(text(resource, "resourceId").into())
-                    .or_default()
-                    .push(resource);
-            }
-        }
-        Self { by_id }
-    }
-}
-fn support(index: &ResourceIndex<'_>, input: &str, action: &str, node: &Value) -> Vec<Value> {
-    let query = language::normalize(&format!("{input} {action}"));
-    fn literals(expr: &[Expr], keys: &mut BTreeSet<String>) {
-        for item in expr {
-            if let Expr::Call { name, args } = item {
-                if name.eq_ignore_ascii_case("LookUp") || name.eq_ignore_ascii_case("memory") {
-                    for arg in args {
-                        let text = arg
-                            .iter()
-                            .filter_map(|e| {
-                                if let Expr::Text { value } = e {
-                                    Some(value.as_str())
-                                } else {
-                                    None
-                                }
-                            })
-                            .collect::<String>();
-                        keys.insert(text.trim().to_owned());
-                    }
-                }
-                for arg in args {
-                    literals(arg, keys);
-                }
-            }
-        }
-    }
-    let mut explicit = BTreeSet::new();
-    if let Ok(ast) = language::parse(action, Scope::NodeAction) {
-        literals(&ast, &mut explicit);
-    }
-    let mut keys = language::tokens(&query)
-        .iter()
-        .map(|t| language::identify(t).id)
-        .chain([
-            language::identify(input).id,
-            language::identify(action).id,
-            text(node, "patternId").into(),
-        ])
-        .collect::<BTreeSet<_>>();
-    for key in &explicit {
-        keys.insert(key.clone());
-        keys.insert(language::identify(key).id);
-    }
-    let mut seen = BTreeSet::new();
-    keys.iter()
-        .filter_map(|key| index.by_id.get(key))
-        .flatten()
-        .filter(|r| {
-            seen.insert(text(r, "ref"))
-                && ((!text(r, "resourceId").is_empty()
-                    && text(r, "resourceId") == text(node, "patternId"))
-                    || explicit.contains(text(r, "ref"))
-                    || explicit.contains(text(r, "patternId"))
-                    || explicit.contains(text(r, "text"))
-                    || query.contains(&language::normalize(text(r, "text"))))
-        })
-        .map(|r| (*r).clone())
-        .collect()
-}
-
 struct Context<'a> {
     host: &'a Host<'a>,
     input: &'a str,
@@ -596,9 +515,14 @@ pub fn cycle_with_visual(
     let settings = state["settings"].clone();
     let mut rng = Rng(number(&settings, "seed", 104729.) as u64);
     let mut trace = Vec::new();
-    let mut step = |phase: &str, detail: String, count: usize| {
-        let value = json!({"id":host.env.uid(),"phase":phase,"detail":detail,"count":count});
+    let mut step = |phase: &str, detail: String, count: usize, resource_visits: Option<usize>| {
+        let mut value = json!({"id":host.env.uid(),"phase":phase,"detail":detail,"count":count});
         trace.push(value.clone());
+        // Resource probes describe this execution only. Keep the stored v1
+        // trace and its deterministic identifier sequence unchanged.
+        if let Some(visits) = resource_visits {
+            value["resourceCandidates"] = json!(visits);
+        }
         progress(value);
     };
     let clauses = language::clauses(input, number(&settings, "fanoutLimit", 12.) as usize);
@@ -609,8 +533,9 @@ pub fn cycle_with_visual(
             clauses.len()
         ),
         clauses.len(),
+        None,
     );
-    let resources_index = ResourceIndex::new(&state);
+    let mut resources_index = ResourceIndex::new(&state);
     let nodes = rows(&state, "nodes");
     let mut index: BTreeMap<String, Vec<(usize, usize)>> = BTreeMap::new();
     let mut binds = Vec::new();
@@ -642,18 +567,11 @@ pub fn cycle_with_visual(
                 variants.push(object.to_owned());
             }
         }
-        for r in rows(&state, "resources")
-            .iter()
-            .filter(|r| text(r, "subsystem") == "thesaurus")
-        {
-            let term = text(r, "text");
-            if language::normalize(&clause.text).contains(&language::normalize(term)) {
-                for alternative in text(r, "value").split(',') {
-                    variants.push(
-                        language::normalize(&clause.text)
-                            .replace(&language::normalize(term), alternative.trim()),
-                    );
-                }
+        let normalized = language::normalize(&clause.text);
+        for r in resources_index.synonyms(&normalized) {
+            let term = language::normalize(text(r, "text"));
+            for alternative in text(r, "value").split(',') {
+                variants.push(normalized.replace(&term, alternative.trim()));
             }
         }
         variants.truncate(number(&settings, "fanoutLimit", 12.) as usize);
@@ -703,6 +621,7 @@ pub fn cycle_with_visual(
             jobs.len()
         ),
         jobs.len(),
+        None,
     );
     let candidate_count = jobs.len();
     let eligible = host.search.find_all(
@@ -732,6 +651,7 @@ pub fn cycle_with_visual(
         "Index Rafts",
         format!("{candidate_count} candidates covered by disjoint worker partitions"),
         candidate_count,
+        None,
     );
     let mut votes = Vec::new();
     let mut i = 0;
@@ -784,7 +704,7 @@ pub fn cycle_with_visual(
         let Some(a) = pick(&alternatives, "weight", &mut rng) else {
             continue;
         };
-        let resources = support(&resources_index, &input, text(a, "action"), node);
+        let resources = resources_index.support(&input, text(a, "action"), node);
         let binding = language::bind(pattern, &input);
         votes.push(json!({"id":host.env.uid(),"nodeRef":node["ref"],"entryRef":entry["id"],"action":a["action"],"base":base,"confidence":evidence.confidence,"strength":strength,"input":input,"group":group,"origin":origin,"resources":resources.iter().map(|r|r["ref"].clone()).collect::<Vec<_>>(),"evidence":evidence,"binding":binding}));
         if depth < 4 && !binding.remainder.is_empty() {
@@ -821,6 +741,7 @@ pub fn cycle_with_visual(
         "Deep scan",
         format!("{scan_count} independent comparisons; no search truncation"),
         scan_count,
+        None,
     );
     let mut groups: BTreeMap<String, Vec<Value>> = BTreeMap::new();
     for v in votes {
@@ -858,6 +779,7 @@ pub fn cycle_with_visual(
             votes.len()
         ),
         votes.len(),
+        None,
     );
     let mut segments = Vec::new();
     let mut visual = None;
@@ -865,7 +787,7 @@ pub fn cycle_with_visual(
     for v in &votes {
         cancelled(cancel)?;
         let node = nodes.iter().find(|n| n["ref"] == v["nodeRef"]).unwrap();
-        let resources = support(&resources_index, text(v, "input"), text(v, "action"), node);
+        let resources = resources_index.support(text(v, "input"), text(v, "action"), node);
         let mut ctx = Context {
             host,
             input: text(v, "input"),
@@ -926,25 +848,24 @@ pub fn cycle_with_visual(
     if segments.is_empty() {
         segments.push(json!({"id":host.env.uid(),"text":if status=="inhibited"{"That action is inhibited."}else{"No stored pattern qualified. Teach this input a response."},"contributors":[],"sourceVotes":[],"transformations":["empty-match fallback"],"color":"green"}));
     }
-    step(
-        "Compose",
-        "Completed actions with explicit contributor lineage".into(),
-        segments.len(),
-    );
     let time = host.env.now_millis();
     let elapsed =
         ((time as f64 - number(&state["atp"], "lastUpdate", time as f64)) / 1000.).max(0.);
     let mut valence = number(&state["atp"], "valence", 0.) * libm::exp(-elapsed / 180.);
     let mut intensity = number(&state["atp"], "intensity", 0.) * libm::exp(-elapsed / 180.);
     let mut cooldown = number(&state["atp"], "cooldownUntil", 0.);
-    for r in rows(&state, "resources").iter().filter(|r| {
-        time as f64 >= cooldown
-            && text(r, "subsystem") == "chargebook"
-            && language::normalize(input).contains(&language::normalize(text(r, "text")))
-    }) {
-        valence = (valence + number(r, "valence", 0.) * 0.2).clamp(-1., 1.);
-        intensity = (intensity + number(r, "intensity", 0.) * 0.2).clamp(0., 1.);
+    if time as f64 >= cooldown {
+        for r in resources_index.charges(input) {
+            valence = (valence + number(r, "valence", 0.) * 0.2).clamp(-1., 1.);
+            intensity = (intensity + number(r, "intensity", 0.) * 0.2).clamp(0., 1.);
+        }
     }
+    step(
+        "Compose",
+        "Completed actions with explicit contributor lineage".into(),
+        segments.len(),
+        Some(resources_index.visits),
+    );
     if intensity > 0.85 {
         intensity *= 0.5;
         cooldown =
@@ -1116,6 +1037,7 @@ pub fn maintain(host: &Host<'_>, source: &Value, mode: &str, cancel: &AtomicBool
         );
         return Ok(s);
     }
+    validate(source)?;
     let mut rng = Rng(number(&s["settings"], "seed", 104729.) as u64);
     let nodes = rows(&s, "nodes").to_vec();
     let mut sampled = (0..nodes.len()).collect::<Vec<_>>();
@@ -1145,38 +1067,18 @@ pub fn maintain(host: &Host<'_>, source: &Value, mode: &str, cancel: &AtomicBool
                     {
                         continue;
                     }
-                    let count = rows(e, "alternatives")
-                        .len()
-                        .min(rows(donor, "alternatives").len());
-                    if rows(e, "alternatives")[count..]
-                        .iter()
-                        .any(|a| a["remixed"] == true)
-                    {
+                    let pool = rows(e, "alternatives");
+                    let Some(aligned) =
+                        alignment::align(pool, rows(donor, "alternatives"), cancel)?
+                    else {
                         continue;
-                    }
-                    for (ai, a) in rows(e, "alternatives").iter().take(count).enumerate() {
-                        if a["remixed"] == true || text(a, "action").contains('&') {
+                    };
+                    for &(ai, b) in &aligned.pairs {
+                        cancelled(cancel)?;
+                        let a = &pool[ai];
+                        if a["remixed"] == true {
                             continue;
                         }
-                        let b = rows(donor, "alternatives")
-                            .iter()
-                            .filter(|b| {
-                                !text(b, "action").contains('&')
-                                    && language::score(text(a, "action"), text(b, "action"))
-                                        .confidence
-                                        >= 20.
-                            })
-                            .max_by(|left, right| {
-                                language::score(text(a, "action"), text(left, "action"))
-                                    .confidence
-                                    .total_cmp(
-                                        &language::score(text(a, "action"), text(right, "action"))
-                                            .confidence,
-                                    )
-                            });
-                        let Some(b) = b else {
-                            continue;
-                        };
                         let words = text(a, "action")
                             .split_whitespace()
                             .map(str::to_owned)
@@ -1212,6 +1114,7 @@ pub fn maintain(host: &Host<'_>, source: &Value, mode: &str, cancel: &AtomicBool
                         if action == text(a, "action")
                             || action == text(b, "action")
                             || action.len() > 8000
+                            || crate::mutate::inhibited(&s, text(e, "pattern"), &action)?
                         {
                             continue;
                         }
@@ -1225,8 +1128,22 @@ pub fn maintain(host: &Host<'_>, source: &Value, mode: &str, cancel: &AtomicBool
                         s["nodes"][wi]["entries"][ei]["alternatives"]
                             .as_array_mut()
                             .unwrap()
-                            .truncate(count);
-                        s["mutations"].as_array_mut().unwrap().push(json!({"id":host.env.uid(),"recipient":w["ref"],"donor":d["ref"],"slot":a["id"],"originalPattern":e["pattern"],"originalAction":a["action"],"createdAt":host.env.now_rfc3339()}));
+                            .retain(|slot| !aligned.retired.contains(text(slot, "id")));
+                        let mapping = aligned
+                            .pairs
+                            .iter()
+                            .map(|(i, b)| {
+                                json!({
+                                    "recipient":pool[*i]["id"],"donor":b["id"]
+                                })
+                            })
+                            .collect::<Vec<_>>();
+                        s["mutations"].as_array_mut().unwrap().push(json!({
+                            "id":host.env.uid(),"recipient":w["ref"],"donor":d["ref"],"slot":a["id"],
+                            "originalPattern":e["pattern"],"originalAction":a["action"],
+                            "mapping":mapping,"retiredSlots":aligned.retired,"equivalenceVersion":"v1","createdAt":host.env.now_rfc3339()
+                        }));
+                        cancelled(cancel)?;
                         validate(&s)?;
                         append_event(
                             host.env,

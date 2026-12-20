@@ -4733,6 +4733,7 @@ version = "0.2.0"
 dependencies = [
  "abi-compute",
  "libm",
+ "num-rational",
  "pulldown-cmark",
  "regex",
  "serde",

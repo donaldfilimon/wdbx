@@ -11,3 +11,4 @@ regex = "1"
 abi-compute = { path = "../../../crates/abi-compute" }
 libm = { version = "0.2.16", default-features = false }
 pulldown-cmark = { version = "0.13.4", default-features = false }
+num-rational = "0.4.2"

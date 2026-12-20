@@ -50,6 +50,8 @@ export interface Resource {
   intensity: number;
 }
 export interface TraceStep {
+  /** Live Compose only. Excludes construction of the snapshot index. */
+  resourceCandidates?: number;
   id: string;
   phase: string;
   detail: string;
@@ -123,6 +125,9 @@ export interface Mutation {
   slot: string;
   originalPattern: string;
   originalAction: string;
+  mapping?: { recipient: string; donor: string }[];
+  retiredSlots?: string[];
+  equivalenceVersion?: 'v1';
   createdAt: string;
 }
 export interface EventRecord {

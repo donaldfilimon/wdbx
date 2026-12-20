@@ -35,6 +35,7 @@ import {
 } from '@/lib/specimen/native';
 import { recordAgentAudit, type AgentAudit } from '@/lib/specimen/agent-policy';
 import { useStudioTools } from '@/lib/webmcp';
+import { applyIdleReview, scheduleIdleMaintenance } from './idle-maintenance';
 import type { View } from './navigation';
 
 /** Specimen state and every handler the panels use; layout lives in Studio. */
@@ -79,7 +80,7 @@ export function useStudio(
     dialogReturnRef = useRef<HTMLElement | null>(null),
     abortRef = useRef<AbortController | null>(null),
     maintenanceRef = useRef<AbortController | null>(null),
-    lastInteraction = useRef(0),
+    idleRef = useRef<ReturnType<typeof scheduleIdleMaintenance> | null>(null),
     prevPendingRef = useRef(0),
     noticeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined),
     undoStack = useRef<Undo[]>([]),
@@ -114,7 +115,6 @@ export function useStudio(
     maintenanceRef.current?.abort();
     current.current = s;
     setState(s);
-    lastInteraction.current = Date.now();
   }, []);
   const act = useCallback((fn: () => void) => {
     try {
@@ -148,7 +148,6 @@ export function useStudio(
     return () => cancelAnimationFrame(frame);
   }, [dialog]);
   useEffect(() => {
-    lastInteraction.current = Date.now();
     initKernel(kernelUrls.wasm, { worker: kernelUrls.worker })
       .then(loadWorkspace)
       .then((saved) => {
@@ -199,64 +198,65 @@ export function useStudio(
     window.addEventListener('beforeunload', before);
     return () => window.removeEventListener('beforeunload', before);
   }, [saveStatus]);
+  const { idleMin, idleMax, maintenance: maintenanceEnabled } = state.settings;
   useEffect(() => {
-    if (!hydrated || !state.settings.maintenance || busy) return;
-    const interval =
-      (state.settings.idleMin +
-        Math.random() * (state.settings.idleMax - state.settings.idleMin)) *
-      1000;
-    const timer = setInterval(() => {
-      if (
-        Date.now() - lastInteraction.current >= state.settings.idleMin * 1000 &&
-        !abortRef.current
-      ) {
-        if (isDesktop()) {
-          const controller = new AbortController();
-          abortRef.current = controller;
-          maintenanceRef.current = controller;
-          const before = current.current;
-          void nativeReview(
-            before,
-            'maintenance',
-            Math.random() < 0.5 ? 'phagy' : 'mutation',
-            controller.signal,
-          )
-            .then((maintained) => {
-              const overtaken = current.current !== before;
-              maintenanceRef.current = null;
-              commit(maintained);
-              // The store had already committed when the cancel arrived, so
-              // its version is the one later saves have to build on.
-              if (overtaken)
-                setError(
-                  'Idle maintenance finished as you made a change. Repeat your last change.',
-                );
-            })
-            .catch((e) => {
-              if (!controller.signal.aborted) setError(e.message);
-            })
-            .finally(() => {
+    if (!hydrated || !maintenanceEnabled) return;
+    const idle = scheduleIdleMaintenance({
+      idleMin,
+      idleMax,
+      eligible: () => !abortRef.current,
+      onError: (error) =>
+        setError(error instanceof Error ? error.message : String(error)),
+      run: async (mode) => {
+        const controller = new AbortController();
+        abortRef.current = maintenanceRef.current = controller;
+        const before = current.current;
+        try {
+          const desktop = isDesktop();
+          const next = desktop
+            ? await nativeReview(before, 'maintenance', mode, controller.signal)
+            : maintenance(before, mode);
+          const reviewed =
+            !desktop && next.nodes.some((n) => n.type !== 'pattern')
+              ? await observeContext(
+                  next,
+                  controller.signal,
+                  await compositionNetwork(),
+                )
+              : next;
+          applyIdleReview(
+            {
+              desktop,
+              overtaken: current.current !== before,
+              aborted: controller.signal.aborted,
+            },
+            () => {
               if (maintenanceRef.current === controller)
                 maintenanceRef.current = null;
-              if (abortRef.current === controller) abortRef.current = null;
-            });
-          return;
+              commit(reviewed);
+            },
+            setError,
+          );
+        } catch (error) {
+          if (!controller.signal.aborted) throw error;
+        } finally {
+          if (maintenanceRef.current === controller)
+            maintenanceRef.current = null;
+          if (abortRef.current === controller) abortRef.current = null;
         }
-        const snapshot = current.current,
-          next = maintenance(snapshot);
-        if (next.nodes.some((n) => n.type !== 'pattern'))
-          void compositionNetwork()
-            .then((network) => observeContext(next, undefined, network))
-            .then((reviewed) => {
-              if (current.current === snapshot && !abortRef.current)
-                commit(reviewed);
-            })
-            .catch((e) => setError(e.message));
-        else commit(next);
-      }
-    }, interval);
-    return () => clearInterval(timer);
-  }, [state, hydrated, busy, commit]);
+      },
+    });
+    idleRef.current = idle;
+    return () => {
+      idle.stop();
+      idleRef.current = null;
+      maintenanceRef.current?.abort();
+    };
+  }, [idleMin, idleMax, maintenanceEnabled, hydrated, commit]);
+  useEffect(() => {
+    if (busy) idleRef.current?.pause();
+    else idleRef.current?.resume();
+  }, [busy, idleMin, idleMax, maintenanceEnabled, hydrated]);
   const reviewContext = useCallback(async () => {
     if (busy || abortRef.current) return;
     const controller = new AbortController();
@@ -344,7 +344,6 @@ export function useStudio(
       const input = raw.trim();
       if (!input) return;
       setError('');
-      lastInteraction.current = Date.now();
       let parsed;
       try {
         parsed = parseLine(input);

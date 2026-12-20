@@ -14,9 +14,11 @@
 //! in both array (up to 64 records per population/collection) and hash modes.
 mod index;
 mod model;
+mod sandbox;
 mod validate;
 use index::Indexes;
 pub use model::*;
+pub use sandbox::{LookupLimits, LookupMethod, TunedLookup};
 
 /// Pure owned table. Derived indexes can always be rebuilt from its records.
 #[derive(Default)]

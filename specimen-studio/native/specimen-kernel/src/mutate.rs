@@ -57,6 +57,55 @@ pub struct NodeInput {
     pub entries: Option<Value>,
 }
 
+// Local Studio rule table from the public v1 arithmetic examples in the
+// inhibition contract. Only these two additions and answers have aliases.
+// Other originals retain exact identity, including negation, order and roles.
+fn addition_v1(pattern: &str) -> Option<u8> {
+    let number = |s: &str| match s.trim() {
+        "two" | "2" => Some(2),
+        "three" | "3" => Some(3),
+        _ => None,
+    };
+    let (left, right) = pattern
+        .split_once('+')
+        .or_else(|| pattern.split_once(" plus "))?;
+    if number(left)? != 2 {
+        return None;
+    }
+    number(right)
+}
+
+fn answer_v1(action: &str) -> Option<u8> {
+    match action.trim() {
+        "four" | "4" => Some(4),
+        "five" | "5" => Some(5),
+        _ => None,
+    }
+}
+
+pub(crate) fn inhibited(state: &Value, pattern: &str, action: &str) -> Result<bool> {
+    let addition = addition_v1(pattern);
+    let answer = answer_v1(action);
+    let mut matched = false;
+    for record in rows(state, "mutations") {
+        // Older Studio snapshots kept the original pair but no version.
+        if record.get("equivalenceVersion").is_some_and(|v| v != "v1") {
+            return Err(error(
+                "UnresolvedInhibition",
+                "Unknown mutation equivalence version",
+            ));
+        }
+        let original = text(record, "originalPattern");
+        let vote = text(record, "originalAction");
+        if (original == pattern || (addition.is_some() && addition == addition_v1(original)))
+            && (vote == action || (answer.is_some() && answer == answer_v1(vote)))
+        {
+            matched = true;
+        }
+    }
+    Ok(matched)
+}
+
 /// Creates a node, or edits the node `node_ref` (keeping its ref, strength,
 /// jitter, creation time and sibling entries).
 pub fn add_node(
@@ -92,12 +141,7 @@ pub fn add_node(
             "That exact pattern is already stored. Use a distinct pattern or edit its node.",
         ));
     }
-    let inhibited = |p: &str, a: &str| {
-        rows(&s, "mutations")
-            .iter()
-            .any(|m| text(m, "originalPattern") == p && text(m, "originalAction") == a)
-    };
-    if inhibited(pattern, action) {
+    if inhibited(&s, pattern, action)? {
         return Err(invalid(
             "This original pairing is inhibited by a previous mutation.",
         ));
@@ -199,7 +243,7 @@ pub fn add_node(
                     "Each vote needs a unique slot, action, and nonnegative finite weight.",
                 ));
             }
-            if inhibited(p, act) {
+            if inhibited(&s, p, act)? {
                 return Err(invalid(
                     "A previous mutation inhibits this original pairing.",
                 ));
@@ -243,6 +287,7 @@ pub fn add_node(
         },
         name,
     );
+    crate::engine::validate_lineage(&s)?;
     // Mark any matching pending proposal learned (improves self-learn UX, no stale pending)
     if let Some(props) = s.get_mut("proposals").and_then(|p| p.as_array_mut()) {
         for p in props.iter_mut() {
@@ -263,6 +308,11 @@ pub fn add_entry(
     pattern: &str,
     action: &str,
 ) -> Result<Value> {
+    if inhibited(source, pattern, action)? {
+        return Err(invalid(
+            "This original pairing is inhibited by a previous mutation.",
+        ));
+    }
     let mut s = source.clone();
     let limit = number(&s["settings"], "entryLimit", 20.);
     if rows(&s, "nodes").iter().any(|n| {
@@ -292,6 +342,7 @@ pub fn add_entry(
         "pattern": pattern,
         "alternatives": [{"id": h.env.uid(), "action": action, "inhibition": "", "weight": 1, "remixed": false}],
     }));
+    crate::engine::validate_lineage(&s)?;
     log(h.env, &mut s, "node", "Entry added", &name);
     Ok(s)
 }
