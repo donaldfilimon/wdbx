@@ -68,7 +68,10 @@ export function DialogHost({ m }: { m: StudioModel }) {
                   : 'This replaces your workspace with the starter specimen. Save your current work first.'}
         </DialogDescription>
         {(dialog === 'load' || dialog === 'reset') && m.replacementError && (
-          <FormError>{m.replacementError}</FormError>
+          <FormError>
+            {m.replacementError}
+            {dialog === 'load' && ' Choose Load specimen to retry.'}
+          </FormError>
         )}
         {dialog === 'node' && (
           <NodeForm

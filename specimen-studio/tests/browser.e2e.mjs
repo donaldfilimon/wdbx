@@ -1,12 +1,11 @@
 import { chromium, expect, firefox, webkit } from '@playwright/test';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { storedWorkspace } from './stored-workspace.mjs';
-const base = process.env.STUDIO_URL ?? 'http://localhost:3000';
+import { base, offline, out, routeOfflineStudio } from './offline-studio.mjs';
 const engine = process.env.STUDIO_BROWSER ?? 'chrome';
 const launchers = { chrome: chromium, firefox, webkit };
 if (!(engine in launchers))
   throw Error(`Unsupported STUDIO_BROWSER: ${engine}`);
-const out = new URL('../work/', import.meta.url).pathname;
 await mkdir(out, { recursive: true });
 const browser = await launchers[engine].launch(
   engine === 'chrome'
@@ -20,6 +19,7 @@ const suffix = theme ? `-${theme}` : '';
 const artifact = (name, extension = 'png') =>
   `${out}${name}-${engine}${suffix}.${extension}`;
 const context = await browser.newContext({
+  serviceWorkers: offline ? 'block' : undefined,
   viewport: { width: 1568, height: 1000 },
   reducedMotion: 'reduce',
 });
@@ -30,6 +30,7 @@ if (theme) {
     } catch {}
   }, theme);
 }
+if (offline) await routeOfflineStudio(context);
 const page = await context.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));

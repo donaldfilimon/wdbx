@@ -31,6 +31,25 @@ export const icons = [
   Shield,
 ];
 
+// Allocate a clockwise ring of sixteen non-overlapping label slots.
+// A narrower canvas needs fewer labels per row and more along the sides.
+function perimeter(columns: number, rows: number) {
+  const cells: [number, number][] = [];
+  for (let x = 0; x < columns; x++) cells.push([x, 0]);
+  for (let y = 1; y < rows - 1; y++) cells.push([columns - 1, y]);
+  for (let x = columns - 1; x >= 0; x--) cells.push([x, rows - 1]);
+  for (let y = rows - 2; y > 0; y--) cells.push([0, y]);
+  // Keep the selected node near the middle of the top row.
+  const start = Math.floor((columns - 1) / 2);
+  return {
+    columns,
+    rows,
+    cells: cells.slice(start).concat(cells.slice(0, start)),
+  };
+}
+const narrowRing = perimeter(4, 6);
+const wideRing = perimeter(5, 5);
+
 export function Topology({
   nodes,
   selected,
@@ -47,7 +66,7 @@ export function Topology({
   onSelect: (id: string) => void;
 }) {
   const viewport = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState({ width: 640, height: 294 });
+  const [size, setSize] = useState({ width: 640, height: 294, chipHeight: 44 });
   useEffect(() => {
     const element = viewport.current;
     if (!element) return;
@@ -55,6 +74,8 @@ export function Topology({
       setSize({
         width: entry.contentRect.width,
         height: entry.contentRect.height,
+        chipHeight:
+          element.querySelector<HTMLElement>('.graph-node')?.offsetHeight ?? 44,
       });
     });
     observer.observe(element);
@@ -75,7 +96,19 @@ export function Topology({
   ].slice(0, 16);
   const width = size.width * zoom;
   const height = size.height * zoom;
+  const ring = width < 600 ? narrowRing : wideRing;
+  const cellWidth = width / ring.columns;
+  const cellHeight = height / ring.rows;
+  const dense =
+    visible.length >= 12 &&
+    cellWidth >= 120 &&
+    cellHeight >= size.chipHeight + 4;
   const positions = visible.map((_, i) => {
+    if (dense) {
+      const [col, row] =
+        ring.cells[Math.round((i * ring.cells.length) / visible.length)];
+      return { x: (col + 0.5) * cellWidth, y: (row + 0.5) * cellHeight };
+    }
     const angle = -Math.PI / 2 + (i * 2 * Math.PI) / visible.length;
     return {
       x: width / 2 + Math.cos(angle) * Math.max(0, width / 2 - 100),
@@ -146,7 +179,12 @@ export function Topology({
             <button
               key={n.ref}
               className={`graph-node node-color-${i % 3} ${selected === n.ref ? 'selected' : ''} ${active.includes(n.ref) ? 'contributed' : ''}`}
-              style={{ left: positions[i].x, top: positions[i].y }}
+              style={{
+                left: positions[i].x,
+                top: positions[i].y,
+                maxWidth: dense ? Math.min(170, cellWidth - 6) : undefined,
+              }}
+              title={n.name}
               onClick={() => onSelect(n.ref)}
               aria-label={`Inspect ${n.name}`}
               aria-pressed={selected === n.ref}

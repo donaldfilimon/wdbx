@@ -2,7 +2,7 @@ import { chromium, expect, firefox, webkit } from '@playwright/test';
 import { mkdir, readFile } from 'node:fs/promises';
 import { storedWorkspace } from './stored-workspace.mjs';
 
-const base = process.env.STUDIO_URL ?? 'http://localhost:3000';
+import { base, offline, out, routeOfflineStudio } from './offline-studio.mjs';
 const engine = process.env.STUDIO_BROWSER ?? 'chrome';
 const launchers = { chrome: chromium, firefox, webkit };
 if (!(engine in launchers))
@@ -18,6 +18,7 @@ const theme = process.env.STUDIO_THEME ?? 'dark';
 async function scenario(name, exercise) {
   // Every scenario gets disposable browser storage, never the user's workspace.
   const context = await browser.newContext({
+    serviceWorkers: offline ? 'block' : undefined,
     viewport: { width: 390, height: 844 },
     reducedMotion: 'reduce',
   });
@@ -30,6 +31,7 @@ async function scenario(name, exercise) {
       },
     };
   }, theme);
+  if (offline) await routeOfflineStudio(context);
   const page = await context.newPage();
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -218,12 +220,9 @@ try {
         ).toBe(true);
       }
       await page.setViewportSize({ width: 390, height: 844 });
-      await mkdir(new URL('../work/', import.meta.url), { recursive: true });
+      await mkdir(out, { recursive: true });
       await page.screenshot({
-        path: new URL(
-          `../work/usability-mobile-${engine}-${theme}.png`,
-          import.meta.url,
-        ).pathname,
+        path: `${out}usability-mobile-${engine}-${theme}.png`,
         fullPage: true,
       });
     },

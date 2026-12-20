@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
+import { origin, routeOfflineStudio } from './offline-studio.mjs';
 import { storedWorkspace } from './stored-workspace.mjs';
 
 const {
@@ -20,40 +21,6 @@ assert(
   profile,
   'Pass --profile <scratch directory> for disposable child profiles',
 );
-const origin = 'http://127.0.0.1';
-const unexpected = [];
-const modules = new Set();
-globalThis.fetch = async () => {
-  throw Error('No network access in the offline Studio replay');
-};
-const server = (await import('../dist/server/index.js')).default;
-async function routeStudio(route) {
-  const req = route.request();
-  const url = new URL(req.url());
-  const path = url.pathname;
-  if (url.origin !== origin || req.method() !== 'GET') {
-    unexpected.push(path);
-    return route.abort();
-  }
-  if (path.startsWith('/_next/static/') || path === '/favicon.svg') {
-    if (path.endsWith('.wasm')) modules.add(path);
-    return route.fulfill({ path: 'dist/client' + path });
-  }
-  if (path === '/' || path === '/index.rsc') {
-    const res = await server.fetch(
-      new Request(req.url(), { headers: req.headers() }),
-      {},
-      { waitUntil: (p) => p.catch((error) => unexpected.push(error.message)) },
-    );
-    return route.fulfill({
-      status: res.status,
-      headers: Object.fromEntries(res.headers),
-      body: Buffer.from(await res.arrayBuffer()),
-    });
-  }
-  unexpected.push(path);
-  return route.abort();
-}
 const root = await mkdtemp(join(profile, 'cold-studio-'));
 const savedName = 'Harbor notebook';
 const prompt = 'harbor beacon';
@@ -70,7 +37,6 @@ const panel = (page, view) =>
 const settings = (page) => page.locator('a[href="?view=settings"]').click();
 
 async function launch(name, phase, exercise) {
-  modules.clear();
   const context = await chromium.launchPersistentContext(join(root, name), {
     channel: 'chrome',
     headless: true,
@@ -81,7 +47,7 @@ async function launch(name, phase, exercise) {
   });
   const errors = [];
   try {
-    await context.route('**/*', routeStudio);
+    const { modules, unexpected } = await routeOfflineStudio(context);
     const page = context.pages()[0] ?? (await context.newPage());
     page.setDefaultTimeout(10000);
     page.on('pageerror', (e) => errors.push(e.message));
@@ -103,7 +69,7 @@ async function launch(name, phase, exercise) {
     console.log('cold-studio-v1', phase, context.browser().version());
     return result;
   } catch (e) {
-    console.error('Studio phase', phase, { errors, unexpected });
+    console.error('Studio phase', phase, { errors });
     throw e;
   } finally {
     await context.close();
@@ -186,6 +152,47 @@ async function verifySaved(page, expected) {
   assert.deepEqual(await storedWorkspace(page), expected);
 }
 
+async function checkTopology(page) {
+  const result = await page.locator('.topology').evaluate((canvas) => {
+    const bounds = canvas.getBoundingClientRect();
+    const items = [...canvas.querySelectorAll('.graph-node,.orchestrator')];
+    const issues = [];
+    for (const [i, item] of items.entries()) {
+      const a = item.getBoundingClientRect();
+      const name = item.textContent.trim();
+      const label = item.querySelector('.node-label');
+      if (label && label.scrollWidth > label.clientWidth + 1)
+        issues.push(name + ' truncated');
+      if (
+        a.left < bounds.left - 1 ||
+        a.right > bounds.right + 1 ||
+        a.top < bounds.top - 1 ||
+        a.bottom > bounds.bottom + 1
+      )
+        issues.push(name + ' outside');
+      for (const other of items.slice(i + 1)) {
+        const b = other.getBoundingClientRect();
+        if (
+          a.left < b.right &&
+          a.right > b.left &&
+          a.top < b.bottom &&
+          a.bottom > b.top
+        )
+          issues.push(name + ' overlaps ' + other.textContent.trim());
+      }
+    }
+    return {
+      width: bounds.width,
+      height: bounds.height,
+      items: items.length,
+      issues,
+    };
+  });
+  console.log('restored topology', JSON.stringify(result));
+  assert.equal(result.items, 17);
+  assert.deepEqual(result.issues, []);
+}
+
 async function rejectAndDiscard(page, saved) {
   await verifySaved(page, saved);
   await button(page, 'Inspect ' + nodeName).click();
@@ -195,6 +202,20 @@ async function rejectAndDiscard(page, saved) {
   ).toBeVisible();
   await expect(inspector).toContainText(prompt);
   await expect(inspector).toContainText(answer);
+  const viewport = page.viewportSize();
+  for (const width of [1440, 1568, viewport.width]) {
+    await page.setViewportSize({ ...viewport, width });
+    await expect
+      .poll(() =>
+        page
+          .locator('.topology')
+          .evaluate((el) =>
+            Math.abs(el.clientWidth - el.firstElementChild.clientWidth),
+          ),
+      )
+      .toBeLessThan(2);
+    await checkTopology(page);
+  }
   const image = screenshot
     ? await page.screenshot({ animations: 'disabled' })
     : undefined;

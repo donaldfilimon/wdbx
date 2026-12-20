@@ -106,6 +106,7 @@ async function abortAt(page, boundary, baseline) {
   const alert = dialog.getByRole('alert');
   await expect(alert).toBeVisible();
   await expect(alert).toContainText('could not be stored on this device');
+  await expect(alert).toContainText('Choose Load specimen to retry.');
   await expect(confirm).toBeVisible();
   await expect(confirm).toBeEnabled();
   const attempt = await page.evaluate(() => window.importProbe);
