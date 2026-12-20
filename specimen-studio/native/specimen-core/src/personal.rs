@@ -50,6 +50,9 @@
 //! # example().unwrap();
 //! ~~~
 
+mod search;
+pub use search::SearchJob;
+
 use crate::{
     Error, Result,
     canonical::{CanonicalConfig, Digest, PROJECTION_LIMIT},
@@ -127,6 +130,7 @@ pub struct Rebuild {
 
 #[derive(Default)]
 struct Index {
+    search: search::TermIndex,
     facts: BTreeMap<String, Fact>,
     keys: BTreeMap<String, String>,
 }
@@ -262,6 +266,7 @@ impl PersonalMemory {
                 };
                 let (key, value) = (text(entry, "pattern"), text(vote, "action"));
                 literal(key, value)?;
+                index.search.insert(key, value);
                 let reference = text(node, "ref").to_owned();
                 let id = MemoryRef {
                     owner: actor,
