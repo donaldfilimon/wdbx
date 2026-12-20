@@ -32,6 +32,22 @@ class ReleaseContract(unittest.TestCase):
     def test_valid(self):
         self.assertEqual([], checker.validate(self.root, live=False))
 
+    def test_claims_and_readme_inspection_anchors_cover_each_body_line_once(self):
+        catalog = json.loads((self.directory / 'catalog-v1.json').read_text())
+        sources = {row['id']: row for row in catalog['sources']}
+        for name in ('readme', 'claims'):
+            with self.subTest(source=name):
+                document = (self.directory / sources[name]['path']).read_text()
+                expected = [
+                    f'{name}:{number}' for number, line in enumerate(document.splitlines(), 1)
+                    if line.strip() and not line.startswith(('#', '```')) and line.strip() != '---'
+                ]
+                actual = [
+                    anchor['source_ref'] for anchor in catalog['inspection_anchors']
+                    if anchor['source_ref'].startswith(name + ':')
+                ]
+                self.assertCountEqual(expected, actual)
+
     def test_missing_requirement(self):
         self.mutate('inventory-v1.json', lambda v: v['obligations'].pop())
         self.rejected()
@@ -299,6 +315,25 @@ class LiveRelease(unittest.TestCase):
         row, = self.report()['drifted_paths']
         self.assertEqual([source['id']], row['source_ids'])
         self.assertEqual([], row['declaration_ids'])
+
+    def test_document_and_format_drift_remain_independently_visible(self):
+        expected = {
+            'README.md': (['readme'], []),
+            'docs/claims.md': (['claims'], []),
+            'crates/abi-wdbx/src/wal.rs': ([], ['FORMAT-legacy-wal']),
+            'crates/abi-wdbx/src/v2.rs': ([], ['FORMAT-v2-journals']),
+            'crates/abi-wdbx/src/v3/episode/store.rs': ([], ['FORMAT-v3-episode-ledger']),
+        }
+        for path in expected:
+            self.write(path, b'changed after review')
+        report = self.report()
+        self.assertTrue(report['complete'])
+        self.assertFalse(report['valid'])
+        self.assertEqual(expected, {
+            row['path']: (row['source_ids'], row['declaration_ids'])
+            for row in report['drifted_paths']
+        })
+        self.assertEqual([], checker.validate(self.root, live=False))
 
     def test_cache_unique_live_reads(self):
         from unittest.mock import patch

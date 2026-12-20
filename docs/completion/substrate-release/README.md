@@ -121,3 +121,9 @@ current identity (22 with a +1 line anchor). Live validation then reports no
 drift. Like the other format rows, `FORMAT-model-package` pins its module root
 only: edits confined to `header.rs`, `directory.rs`, `write.rs` or
 `components/` do not drift it. Identity pins remain C0.
+
+The [2026-12-19 identity review](../execution/evidence/2026-12-19-identity-review/README.md)
+records the later WAL, v2 journal and v3 episode-store changes and the two
+additional documentation snapshots. The existing task routes, assertions
+and evidence levels remain unchanged. The prior snapshots are still available
+for comparison.

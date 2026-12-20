@@ -41461,7 +41461,7 @@
     },
     {
       "id": "CLAIMS-0391",
-      "source_ref": "claims:391",
+      "source_ref": "claims:393",
       "task": 1,
       "route": "included",
       "reason": "Required by the approved substrate scope; qualify this exact source obligation.",
@@ -41470,7 +41470,7 @@
       "assertion": "is not a canonical episode writer and must never become one: it stores the",
       "proposed_test": {
         "protocol": "task-01",
-        "oracle": "claims:391",
+        "oracle": "claims:393",
         "mode": "direct-assertion"
       },
       "expected_evidence": {
@@ -41478,7 +41478,7 @@
         "required": true
       },
       "closure": {
-        "assertion": "claims:391",
+        "assertion": "claims:393",
         "protocol": "task-01",
         "behavior_remains_open": false
       },
@@ -41704,7 +41704,7 @@
     },
     {
       "id": "README-0378",
-      "source_ref": "readme:378",
+      "source_ref": "readme:379",
       "task": 1,
       "route": "included",
       "reason": "Required by the approved substrate scope; qualify this exact source obligation.",
@@ -41713,7 +41713,7 @@
       "assertion": "It is not a canonical episode writer and must never become one: it stores the",
       "proposed_test": {
         "protocol": "task-01",
-        "oracle": "readme:378",
+        "oracle": "readme:379",
         "mode": "direct-assertion"
       },
       "expected_evidence": {
@@ -41721,7 +41721,7 @@
         "required": true
       },
       "closure": {
-        "assertion": "readme:378",
+        "assertion": "readme:379",
         "protocol": "task-01",
         "behavior_remains_open": false
       },
@@ -41731,40 +41731,13 @@
     },
     {
       "id": "README-0513",
-      "source_ref": "readme:513",
-      "task": 1,
-      "route": "included",
-      "reason": "Required by the approved substrate scope; qualify this exact source obligation.",
-      "owner": "WDBX contract maintainer",
-      "depends_on": [],
-      "assertion": "(`tools/abbey_cbor_episode_v1.py`) must agree with the Rust encoder on the",
-      "proposed_test": {
-        "protocol": "task-01",
-        "oracle": "readme:513",
-        "mode": "direct-assertion"
-      },
-      "expected_evidence": {
-        "protocol": "task-01",
-        "required": true
-      },
-      "closure": {
-        "assertion": "readme:513",
-        "protocol": "task-01",
-        "behavior_remains_open": false
-      },
-      "status": "proposed",
-      "evidence_level": "C0",
-      "evidence": []
-    },
-    {
-      "id": "README-0514",
       "source_ref": "readme:514",
       "task": 1,
       "route": "included",
       "reason": "Required by the approved substrate scope; qualify this exact source obligation.",
       "owner": "WDBX contract maintainer",
       "depends_on": [],
-      "assertion": "golden vectors and a differential corpus, and must reproduce, from each",
+      "assertion": "(`tools/abbey_cbor_episode_v1.py`) must agree with the Rust encoder on the",
       "proposed_test": {
         "protocol": "task-01",
         "oracle": "readme:514",
@@ -41784,8 +41757,35 @@
       "evidence": []
     },
     {
+      "id": "README-0514",
+      "source_ref": "readme:515",
+      "task": 1,
+      "route": "included",
+      "reason": "Required by the approved substrate scope; qualify this exact source obligation.",
+      "owner": "WDBX contract maintainer",
+      "depends_on": [],
+      "assertion": "golden vectors and a differential corpus, and must reproduce, from each",
+      "proposed_test": {
+        "protocol": "task-01",
+        "oracle": "readme:515",
+        "mode": "direct-assertion"
+      },
+      "expected_evidence": {
+        "protocol": "task-01",
+        "required": true
+      },
+      "closure": {
+        "assertion": "readme:515",
+        "protocol": "task-01",
+        "behavior_remains_open": false
+      },
+      "status": "proposed",
+      "evidence_level": "C0",
+      "evidence": []
+    },
+    {
       "id": "README-0587",
-      "source_ref": "readme:587",
+      "source_ref": "readme:588",
       "task": 1,
       "route": "included",
       "reason": "Required by the approved substrate scope; qualify this exact source obligation.",
@@ -41794,7 +41794,7 @@
       "assertion": "`tools/check.sh` runs the agent-instruction pointer check (`CLAUDE.md` must",
       "proposed_test": {
         "protocol": "task-01",
-        "oracle": "readme:587",
+        "oracle": "readme:588",
         "mode": "direct-assertion"
       },
       "expected_evidence": {
@@ -41802,7 +41802,7 @@
         "required": true
       },
       "closure": {
-        "assertion": "readme:587",
+        "assertion": "readme:588",
         "protocol": "task-01",
         "behavior_remains_open": false
       },
@@ -41812,7 +41812,7 @@
     },
     {
       "id": "README-0590",
-      "source_ref": "readme:590",
+      "source_ref": "readme:591",
       "task": 1,
       "route": "included",
       "reason": "Required by the approved substrate scope; qualify this exact source obligation.",
@@ -41821,7 +41821,7 @@
       "assertion": "current checkout before making a green-gate claim. Extraction-era test totals are deliberately not a current acceptance",
       "proposed_test": {
         "protocol": "task-01",
-        "oracle": "readme:590",
+        "oracle": "readme:591",
         "mode": "direct-assertion"
       },
       "expected_evidence": {
@@ -41829,7 +41829,7 @@
         "required": true
       },
       "closure": {
-        "assertion": "readme:590",
+        "assertion": "readme:591",
         "protocol": "task-01",
         "behavior_remains_open": false
       },
