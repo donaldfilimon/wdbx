@@ -34,7 +34,7 @@ let wasmBytes: ArrayBuffer | undefined;
 let workerUrl: string | undefined;
 let loadError: string | undefined;
 let restarting: Promise<void> | undefined;
-let worker: Worker | undefined;
+let worker: ReturnType<typeof spawnWorker> | undefined;
 let workerAllowed = true;
 let nextJob = 1;
 const readiness = createReadiness();
@@ -552,10 +552,25 @@ async function checkpoint(signal?: AbortSignal) {
   if (signal?.aborted) throw abortError();
 }
 
-function spawnWorker(): Worker {
+function spawnWorker() {
   const w = new Worker(workerUrl!, { type: 'module' });
+  // A worker can have a cycle and a review in flight together. Terminating
+  // it discards every reply, so settle all requests owned by this instance.
+  const retired = new AbortController();
+  const retire = (reason: Error) => {
+    if (retired.signal.aborted) return;
+    if (worker?.w === w) worker = undefined;
+    w.terminate();
+    retired.abort(reason);
+  };
+  const onError = (event: Event) => {
+    const detail = (event as ErrorEvent).message || 'worker error';
+    retire(new KernelError('Trap', `The specimen worker failed (${detail}).`));
+  };
+  w.addEventListener('error', onError);
+  w.addEventListener('messageerror', onError);
   w.postMessage({ type: 'init', bytes: wasmBytes!.slice(0) });
-  return w;
+  return { w, retired: retired.signal, retire };
 }
 
 async function runLong<T>(
@@ -572,37 +587,26 @@ async function runLong<T>(
       // k() started the restart; wait for it below.
     }
     await restarting;
+    if (signal?.aborted) throw abortError();
   }
   k();
   if (!workerAllowed || !workerUrl || typeof Worker === 'undefined') {
     return unwrap<T>(k().call(request, (step) => onStep?.(step as TraceStep)));
   }
   worker ??= spawnWorker();
-  const w = worker;
+  const { w, retired, retire } = worker;
   const id = nextJob++;
   return new Promise<T>((resolve, reject) => {
     const cleanup = () => {
       w.removeEventListener('message', onMessage);
-      w.removeEventListener('error', onError);
-      w.removeEventListener('messageerror', onError);
+      retired.removeEventListener('abort', onRetired);
       signal?.removeEventListener('abort', onAbort);
     };
-    const retire = () => {
+    const onRetired = () => {
       cleanup();
-      w.terminate();
-      if (worker === w) worker = undefined;
+      reject(retired.reason);
     };
-    const onAbort = () => {
-      retire();
-      reject(abortError());
-    };
-    const onError = (event: Event) => {
-      retire();
-      const detail = (event as ErrorEvent).message || 'worker error';
-      reject(
-        new KernelError('Trap', `The specimen worker failed (${detail}).`),
-      );
-    };
+    const onAbort = () => retire(abortError());
     const onMessage = (event: MessageEvent) => {
       const data = event.data as {
         id: number;
@@ -620,10 +624,14 @@ async function runLong<T>(
       }
     };
     w.addEventListener('message', onMessage);
-    w.addEventListener('error', onError);
-    w.addEventListener('messageerror', onError);
+    retired.addEventListener('abort', onRetired);
     signal?.addEventListener('abort', onAbort, { once: true });
-    w.postMessage({ id, request });
+    try {
+      w.postMessage({ id, request });
+    } catch (error) {
+      cleanup();
+      reject(error);
+    }
   });
 }
 
