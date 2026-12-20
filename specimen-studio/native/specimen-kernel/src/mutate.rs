@@ -2,6 +2,7 @@
 //! desktop webview through the same WASM. Behavior and user-facing messages
 //! follow the retired `lib/specimen/engine.ts`; pattern IDs, RNG and settings
 //! bounds are native (`language::identify`, `neural::Rng`, `engine::validate`).
+pub(crate) mod feedback_rule;
 use crate::{
     Error, Result,
     engine::{self, number, rows, text},
@@ -459,6 +460,7 @@ pub fn feedback(
     right: bool,
     color: Option<&str>,
 ) -> Result<(Value, String)> {
+    let rule = feedback_rule::FeedbackRule::read(source)?;
     let mut s = source.clone();
     let cycle = rows(&s, "history")
         .iter()
@@ -511,7 +513,7 @@ pub fn feedback(
         else {
             continue;
         };
-        if rng.sample() < 0.5 {
+        if rule.succeeds(&mut rng) {
             let strength = number(node, "strength", 0.);
             let next = (strength + if right { 1. } else { -1. }).clamp(0., max);
             node["strength"] = json!(next);
@@ -920,7 +922,8 @@ pub fn seed(h: &Host) -> Value {
         "seed": 104729,
     });
     let mut s = json!({
-        "schema": "wdbx.studio.v1", "name": "Specimen 001", "nodes": [], "resources": [],
+        "schema": "wdbx.studio.v1", "feedbackRule": feedback_rule::CURRENT,
+        "name": "Specimen 001", "nodes": [], "resources": [],
         "attachments": [], "history": [], "events": [], "mutations": [], "proposals": [],
         "atp": {"valence": 0.2, "intensity": 0.25, "lastUpdate": 0},
         "settings": settings, "updatedAt": h.env.now_rfc3339(),

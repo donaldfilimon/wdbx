@@ -43,6 +43,7 @@ pub fn validate(s: &Value) -> Result<()> {
             "Unsupported specimen schema or name",
         ));
     }
+    crate::mutate::feedback_rule::FeedbackRule::read(s)?;
     for key in [
         "nodes",
         "resources",

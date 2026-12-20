@@ -112,6 +112,9 @@ fn from_object(h: &Host, value: &Value, filename: &str) -> Result<AdaptedImport>
         }
         Some(_) => Err(unsupported()),
         None => {
+            // A schema-less specimen must never fall through to the fresh
+            // pattern builder just because it declares an unknown rule.
+            mutate::feedback_rule::FeedbackRule::read(value)?;
             if let Some(adapted) = specimen_shaped(h, value)? {
                 return Ok(adapted);
             }
@@ -154,6 +157,7 @@ fn specimen_shaped(h: &Host, value: &Value) -> Result<Option<AdaptedImport>> {
         ),
     );
     for key in [
+        "feedbackRule",
         "nodes",
         "resources",
         "attachments",
@@ -237,6 +241,9 @@ fn from_pieces(
     }
     let name = specimen_name(filename);
     let mut specimen = blank(h, &name);
+    // Only newly composed patterns and prose use the current rule. A loaded
+    // specimen without a marker keeps the original rule for future answers.
+    specimen["feedbackRule"] = json!(mutate::feedback_rule::CURRENT);
     if pieces.is_empty() {
         specimen = mutate::add_node(
             h,

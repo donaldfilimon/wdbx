@@ -1,11 +1,11 @@
 import { beforeAll, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
+import legacy from '../conformance/starter.json';
 import {
   applyCommand,
   initKernel,
   parseLine,
   runCycle,
-  seedSpecimen,
   useKernelWorker,
   validateSpecimen,
 } from '../lib/specimen/kernel';
@@ -16,7 +16,8 @@ beforeAll(async () => {
 });
 
 test('feedback reports changed strengths, including a capped draw before another contributor', async () => {
-  const specimen = seedSpecimen();
+  // These exact seed outcomes are the original unmarked specimen's replay.
+  const specimen = structuredClone(legacy);
   const greeting = specimen.nodes.find((n) => n.name === 'Greeting');
   greeting.strength = specimen.settings.maxStrength;
   const { state, cycle } = await runCycle(specimen, 'hello; 2+2');

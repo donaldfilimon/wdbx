@@ -189,6 +189,8 @@ export interface Note {
 }
 export interface Specimen {
   schema: 'wdbx.studio.v1';
+  /** Unmarked documents replay the original feedback draws. */
+  feedbackRule?: 'coin-v2';
   name: string;
   nodes: SpecimenNode[];
   resources: Resource[];

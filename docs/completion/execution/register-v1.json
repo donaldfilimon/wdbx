@@ -4029,7 +4029,7 @@
           },
           {
             "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-            "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+            "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
           },
           {
             "path": "specimen-studio/native/specimen-kernel/src/lib.rs",
@@ -4404,7 +4404,7 @@
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-              "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+              "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/lib.rs",
@@ -4942,11 +4942,11 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-            "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+            "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
           },
           {
             "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-            "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+            "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
           },
           {
             "path": "specimen-studio/native/specimen-kernel/src/scanner_v3/mod.rs",
@@ -5348,11 +5348,11 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-              "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+              "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/scanner_v3/mod.rs",
@@ -5667,7 +5667,7 @@
           },
           {
             "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-            "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+            "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
           }
         ]
       },
@@ -5727,7 +5727,7 @@
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             }
           ]
         }
@@ -5746,7 +5746,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-            "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+            "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
           }
         ]
       },
@@ -5798,7 +5798,7 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             }
           ]
         }
@@ -5892,7 +5892,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-            "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+            "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
           },
           {
             "path": "specimen-studio/native/specimen-kernel/src/command/parse.rs",
@@ -5956,7 +5956,7 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/command/parse.rs",
@@ -5983,11 +5983,11 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-            "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+            "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
           },
           {
             "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-            "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+            "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
           },
           {
             "path": "specimen-studio/native/specimen-core/src/scheduler.rs",
@@ -6043,11 +6043,11 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-              "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+              "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
             },
             {
               "path": "specimen-studio/native/specimen-core/src/scheduler.rs",
@@ -8079,7 +8079,7 @@
           },
           {
             "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-            "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+            "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
           }
         ]
       },
@@ -8135,7 +8135,7 @@
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-              "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+              "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
             }
           ]
         }
@@ -8227,7 +8227,7 @@
           },
           {
             "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-            "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+            "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
           },
           {
             "path": "specimen-studio/native/specimen-kernel/src/lib.rs",
@@ -8577,7 +8577,7 @@
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-              "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+              "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/lib.rs",
@@ -8708,7 +8708,7 @@
           },
           {
             "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-            "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+            "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
           },
           {
             "path": "specimen-studio/native/specimen-kernel/src/lib.rs",
@@ -9083,7 +9083,7 @@
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-              "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+              "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/lib.rs",
@@ -9952,11 +9952,11 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-            "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+            "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
           },
           {
             "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-            "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+            "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
           },
           {
             "path": "specimen-studio/native/specimen-kernel/src/scanner_v3/mod.rs",
@@ -10314,11 +10314,11 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-              "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+              "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/scanner_v3/mod.rs",
@@ -10585,11 +10585,11 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-            "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+            "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
           },
           {
             "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-            "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+            "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
           },
           {
             "path": "specimen-studio/native/specimen-kernel/src/orchestration_v3/mod.rs",
@@ -10835,11 +10835,11 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-              "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+              "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/orchestration_v3/mod.rs",
@@ -11046,11 +11046,11 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-            "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+            "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
           },
           {
             "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-            "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+            "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
           },
           {
             "path": "specimen-studio/native/specimen-kernel/src/scoring_v3/mod.rs",
@@ -11340,11 +11340,11 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-              "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+              "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/scoring_v3/mod.rs",
@@ -11595,11 +11595,11 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-            "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+            "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
           },
           {
             "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-            "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+            "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
           }
         ]
       },
@@ -11655,11 +11655,11 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-              "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+              "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
             }
           ]
         }
@@ -11682,7 +11682,7 @@
           },
           {
             "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-            "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+            "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
           }
         ]
       },
@@ -11742,7 +11742,7 @@
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             }
           ]
         }
@@ -11761,7 +11761,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-            "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+            "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
           },
           {
             "path": "specimen-studio/native/specimen-kernel/src/scoring_v3/policy.rs",
@@ -11967,7 +11967,7 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/scoring_v3/policy.rs",
@@ -12138,7 +12138,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-            "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+            "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
           }
         ]
       },
@@ -12190,7 +12190,7 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             },
             {
               "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
@@ -12288,7 +12288,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-            "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+            "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
           },
           {
             "path": "specimen-studio/native/specimen-kernel/src/command/parse.rs",
@@ -12352,7 +12352,7 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/command/parse.rs",
@@ -12379,11 +12379,11 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-            "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+            "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
           },
           {
             "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-            "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+            "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
           },
           {
             "path": "specimen-studio/native/specimen-kernel/src/scoring_v3/contribution.rs",
@@ -12597,11 +12597,11 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-              "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+              "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/scoring_v3/contribution.rs",
@@ -12776,11 +12776,11 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-            "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+            "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
           },
           {
             "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-            "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+            "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
           },
           {
             "path": "specimen-studio/native/specimen-core/src/scheduler.rs",
@@ -12836,11 +12836,11 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-              "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+              "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
             },
             {
               "path": "specimen-studio/native/specimen-core/src/scheduler.rs",
@@ -14981,11 +14981,11 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-              "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+              "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/search.rs",
@@ -15361,11 +15361,11 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-              "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+              "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/search.rs",
@@ -15689,11 +15689,11 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-              "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+              "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/search.rs",
@@ -16120,11 +16120,11 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-              "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+              "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/search.rs",
@@ -16459,11 +16459,11 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-              "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+              "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/search.rs",
@@ -16750,11 +16750,11 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-              "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+              "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/search.rs",
@@ -17055,11 +17055,11 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-              "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+              "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/search.rs",
@@ -17452,11 +17452,11 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-              "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+              "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/search.rs",
@@ -17861,11 +17861,11 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-              "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+              "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/search.rs",
@@ -18270,11 +18270,11 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-              "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+              "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/search.rs",
@@ -18667,11 +18667,11 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-              "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+              "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/search.rs",
@@ -19076,11 +19076,11 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-              "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+              "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/search.rs",
@@ -19489,11 +19489,11 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-              "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+              "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/search.rs",
@@ -19894,11 +19894,11 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-              "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+              "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/search.rs",
@@ -20311,11 +20311,11 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-              "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+              "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/search.rs",
@@ -20567,11 +20567,11 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-              "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+              "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/search.rs",
@@ -20839,11 +20839,11 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-              "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+              "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/search.rs",
@@ -20983,11 +20983,11 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-              "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+              "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/search.rs",
@@ -22135,7 +22135,7 @@
           },
           {
             "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-            "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+            "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
           }
         ]
       },
@@ -22202,7 +22202,7 @@
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             }
           ]
         }
@@ -22225,7 +22225,7 @@
           },
           {
             "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-            "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+            "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
           }
         ]
       },
@@ -22292,7 +22292,7 @@
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             }
           ]
         }
@@ -22368,11 +22368,11 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-              "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+              "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/search.rs",
@@ -22399,7 +22399,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-            "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+            "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
           },
           {
             "path": "specimen-studio/native/specimen-kernel/src/language_v3/arithmetic.rs",
@@ -22583,7 +22583,7 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/language_v3/arithmetic.rs",
@@ -22670,7 +22670,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-            "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+            "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
           }
         ]
       },
@@ -22733,7 +22733,7 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             }
           ]
         }
@@ -22752,7 +22752,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-            "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+            "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
           }
         ]
       },
@@ -22815,7 +22815,7 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-              "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+              "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
             }
           ]
         }
@@ -22891,11 +22891,11 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-              "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+              "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/search.rs",
@@ -22922,7 +22922,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-            "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+            "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
           }
         ]
       },
@@ -22994,11 +22994,11 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-              "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+              "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/search.rs",
@@ -23033,7 +23033,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-            "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+            "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
           }
         ]
       },
@@ -23096,7 +23096,7 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             }
           ]
         }
@@ -23115,7 +23115,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-            "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+            "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
           }
         ]
       },
@@ -23182,7 +23182,7 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             }
           ]
         }
@@ -23258,11 +23258,11 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-              "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+              "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/search.rs",
@@ -23289,7 +23289,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-            "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+            "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
           }
         ]
       },
@@ -23361,11 +23361,11 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-              "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+              "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/search.rs",
@@ -23400,7 +23400,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-            "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+            "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
           }
         ]
       },
@@ -23463,7 +23463,7 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-              "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+              "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
             }
           ]
         }
@@ -23482,7 +23482,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-            "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+            "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
           }
         ]
       },
@@ -23545,7 +23545,7 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-              "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+              "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
             }
           ]
         }
@@ -23621,11 +23621,11 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-              "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+              "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/search.rs",
@@ -23709,11 +23709,11 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-              "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+              "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/search.rs",
@@ -24281,11 +24281,11 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/engine.rs",
-              "sha256": "0f5f5842956a3755d70a096ba1d7f6adca03cf7d2c6016945428145db29eb1cf"
+              "sha256": "0ac6dda9880c7b90a92f551a9b406b3ab9864a5ea297a1c2a28393d6dca11574"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-              "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+              "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
             },
             {
               "path": "specimen-studio/native/specimen-kernel/src/search.rs",
@@ -24394,7 +24394,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-            "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+            "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
           }
         ]
       },
@@ -24457,7 +24457,7 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-kernel/src/mutate.rs",
-              "sha256": "07b44155ecbee3181d9e055fb0bac27df64d3c48f4792f02cd5f6d532c32ab6d"
+              "sha256": "bb9ba377b85c4ac44f7658779ed4c24ef69429b3c324519fd38e0230a34c7087"
             }
           ]
         }

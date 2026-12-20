@@ -74,6 +74,25 @@ Type A reviews recent unmatched cycles with an explicit matching context, within
 
 Votes expose node and entry references, actions, scores, source input/group, bindings and supporting-resource references. Segments expose contributing nodes, originating votes and transformations. Feedback remains an independent strength update for each eligible specimen contributor and never trains pretrained models. Visual learning preserves original asset and OCR correction records. Generated artifacts retain model provenance until explicitly learned. Explicit learning links the artifact to its new node and retains model or corrected-OCR provenance. Direct model-panel requests have no specimen contributors; that empty lineage must not be filled with invented contributors.
 
+### Feedback replay
+
+New starters and specimens created from prose or pattern tables record
+`feedbackRule: "coin-v2"` on the specimen. An answer or color selection
+visits each eligible contributor once, in first occurrence order. Each
+trial advances the shared xorshift state once, even at the strength cap.
+The new rule succeeds when bit 31 of that advanced word is clear, counting
+the least significant bit as zero. The saved seed follows the same bounded
+state transition as before. No other operation uses this new projection.
+
+Opening an older, unmarked specimen keeps the original rule for both
+existing and future answers. The old rule compares the sample to 0.5.
+With a valid settings seed its first trial always succeeds. A successful
+draw at the cap can still leave strength unchanged. A saved answer records
+feedback even on a miss, so a retry cannot draw again. Replaying a sequence
+requires the same specimen, seed and event order, including idle work.
+This version of Studio refuses unknown feedback rules. Older applications
+that predate the marker cannot reproduce the new rule.
+
 ## 19. Growth, idle mutation, and PHAGY
 
 Native idle mutation selects stronger donors, compares original patterns and literal vote text independently, keeps stable alternative slots, preserves inhibition and permanent remix markers, and rejects reciprocal borrowing through lineage records. Eligible literal text uses second-order Markov transitions; structured programs are excluded. Changes commit transactionally only after validation. PHAGY uses an exclusive cancellable lease, cleans retained history/activity and orphaned attachment references, rebuilds derived IDs on commit, and removes expired scratch or unreferenced asset files after a configurable default 24-hour retention. Asset reclamation conservatively preserves recovery copies and all currently referenced assets. Each deletion is idempotent and cancellation leaves committed specimen references intact.

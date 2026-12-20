@@ -1,0 +1,16 @@
+{
+  "rule": "coin-v2",
+  "repeatedGreen": "2+2; hello; 3+4; 5+6; 7+8; 9+0; 4+2",
+  "cases": [
+    { "seed": 1, "once": 1082269761, "twice": 469849415, "legacy": [1, 1], "current": [1, 1] },
+    { "seed": 2, "once": 2164539522, "twice": 939567759, "legacy": [1, 1], "current": [0, 1] },
+    { "seed": 3, "once": 3246809283, "twice": 1140981708, "legacy": [1, 1], "current": [0, 1] },
+    { "seed": 7, "once": 3280921032, "twice": 2483238102, "legacy": [1, 1], "current": [0, 1] },
+    { "seed": 17, "once": 1218454613, "twice": 3691291071, "legacy": [1, 1], "current": [1, 0] },
+    { "seed": 42, "once": 2505132724, "twice": 2550967741, "legacy": [1, 0], "current": [0, 0] },
+    { "seed": 104729, "once": 3415433972, "twice": 466738815, "legacy": [1, 0], "current": [0, 1] },
+    { "seed": 2147483647, "once": 1614877088, "twice": 2113484797, "legacy": [1, 1], "current": [1, 1] },
+    { "seed": 2147483648, "once": 2705396256, "twice": 2450130944, "legacy": [1, 1], "current": [0, 0] },
+    { "seed": 4294967295, "once": 16909185, "twice": 267599870, "legacy": [1, 1], "current": [0, 0] }
+  ]
+}

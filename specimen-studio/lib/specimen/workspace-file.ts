@@ -9,6 +9,7 @@ export function workspaceFile(
 ): string {
   const specimen: typeof source = {
     schema: source.schema,
+    feedbackRule: source.feedbackRule,
     name: source.name,
     nodes: source.nodes,
     resources: source.resources,
