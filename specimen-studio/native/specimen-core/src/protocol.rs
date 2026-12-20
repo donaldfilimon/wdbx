@@ -17,6 +17,7 @@ pub enum Request {
     Replace {
         revision: u64,
         specimen: Value,
+        network: Option<crate::neural::Network>,
     },
     Run {
         revision: u64,

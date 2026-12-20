@@ -70,30 +70,49 @@ export async function readStoredWorkspace(): Promise<Specimen | null> {
     };
   });
 }
-/** Swap the whole specimen. An edit may not drop mutation records; this may. */
-export async function replaceWorkspace(state: Specimen): Promise<void> {
-  if (isDesktop()) await replaceNative(state);
-  else await persistWorkspace(state);
+/** Replace both records in one transaction when an import supplies a network. */
+export async function replaceWorkspace(
+  state: Specimen,
+  network?: Network | null,
+): Promise<void> {
+  if (isDesktop()) await replaceNative(state, network);
+  else await writeBrowserWorkspace(state, network);
 }
 export async function persistWorkspace(state: Specimen): Promise<void> {
   if (isDesktop()) return persistNative(state);
+  await writeBrowserWorkspace(state);
+}
+async function writeBrowserWorkspace(
+  state?: Specimen,
+  network?: Network | null,
+): Promise<void> {
   const db = await open();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction('workspace', 'readwrite');
-    tx.objectStore('workspace').put(state, 'active');
-    tx.oncomplete = () => {
-      db.close();
-      resolve();
-    };
-    tx.onerror = () => {
-      db.close();
-      reject(
-        new Error(
-          'Your changes could not be stored on this device. Download a specimen file to preserve them.',
-        ),
-      );
-    };
-  });
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction('workspace', 'readwrite');
+      const store = tx.objectStore('workspace');
+      tx.oncomplete = () => resolve();
+      // Quota failures can abort a transaction without a request error.
+      tx.onabort = () =>
+        reject(
+          new Error(
+            state
+              ? 'Your changes could not be stored on this device. Download a specimen file to preserve them.'
+              : 'The network could not be stored on this device.',
+          ),
+        );
+      try {
+        if (state) store.put(state, 'active');
+        if (network) store.put(network, 'network');
+      } catch (error) {
+        // A synchronous clone error must also roll back the first put.
+        tx.abort();
+        reject(error);
+      }
+    });
+  } finally {
+    db.close();
+  }
 }
 /**
  * The editable network: the desktop snapshot's, or the browser's own under
@@ -158,20 +177,7 @@ export async function persistNetwork(
       network,
       revision ?? 0,
     )) as StoredNetwork;
-  const db = await open();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction('workspace', 'readwrite');
-    tx.objectStore('workspace').put(network, 'network');
-    tx.oncomplete = () => {
-      db.close();
-      resolve();
-    };
-    // A quota failure aborts the transaction without an error event.
-    tx.onerror = tx.onabort = () => {
-      db.close();
-      reject(new Error('The network could not be stored on this device.'));
-    };
-  });
+  await writeBrowserWorkspace(undefined, network);
   return { network };
 }
 

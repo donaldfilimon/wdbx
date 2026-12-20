@@ -294,7 +294,20 @@ impl Store {
     /// edit this may leave mutation records behind, so the previous snapshot
     /// is saved as a recovery copy first.
     pub fn replace(&mut self, expected: u64, specimen: Value) -> Result<Snapshot> {
+        self.replace_with_network(expected, specimen, None)
+    }
+    /// An adapted import can supply its own network. Commit both together
+    /// so neither a failed load nor the recovery copy mixes two workspaces.
+    pub fn replace_with_network(
+        &mut self,
+        expected: u64,
+        specimen: Value,
+        network: Option<Network>,
+    ) -> Result<Snapshot> {
         engine::validate(&specimen)?;
+        if let Some(network) = &network {
+            network.validate()?;
+        }
         if self.snapshot.revision != expected {
             return Err(error(
                 "StaleRevision",
@@ -303,6 +316,9 @@ impl Store {
         }
         self.keep_recovery_copy()?;
         let mut next = self.snapshot.clone();
+        if let Some(network) = network {
+            next.network = network;
+        }
         let kept = |node: &Value| {
             engine::rows(&specimen, "nodes")
                 .iter()

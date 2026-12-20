@@ -54,3 +54,28 @@ test('reading the network does not move the revision other writes are checked ag
   await persistNative({ name: 'changed', nodes: [] }).catch(() => {});
   expect(sent.find((r) => r.op === 'edit')?.revision).toBe(accepted);
 });
+
+test('an adapted import sends one revision-checked replacement', async () => {
+  const { replaceNative } = await import('../lib/specimen/native');
+  await loadNative();
+  const specimen = { name: 'Adapted specimen' };
+  const network = { version: 1, layers: ['adapted'] };
+  sent.length = 0;
+  await replaceNative(specimen, network);
+  expect(sent).toEqual([{ op: 'replace', revision, specimen, network }]);
+});
+
+test('aborting idle maintenance while its save is queued prevents dispatch', async () => {
+  const { nativeReview } = await import('../lib/specimen/native');
+  const controller = new AbortController();
+  sent.length = 0;
+  const review = nativeReview(
+    { name: 'Before edit' },
+    'maintenance',
+    'phagy',
+    controller.signal,
+  );
+  controller.abort();
+  await expect(review).rejects.toMatchObject({ name: 'AbortError' });
+  expect(sent.some((request) => request.op === 'maintenance')).toBe(false);
+});

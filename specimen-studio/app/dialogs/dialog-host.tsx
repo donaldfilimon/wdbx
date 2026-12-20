@@ -1,5 +1,5 @@
 import { applyCommand } from '@/lib/specimen/kernel';
-import { WButton } from '@/components/wdbx';
+import { FormError, WButton } from '@/components/wdbx';
 import {
   Dialog,
   DialogContent,
@@ -67,6 +67,9 @@ export function DialogHost({ m }: { m: StudioModel }) {
                   ? 'Delegate unmatched input to a related node.'
                   : 'This replaces your workspace with the starter specimen. Save your current work first.'}
         </DialogDescription>
+        {(dialog === 'load' || dialog === 'reset') && m.replacementError && (
+          <FormError>{m.replacementError}</FormError>
+        )}
         {dialog === 'node' && (
           <NodeForm
             node={state.nodes.find((n) => n.ref === editing)}

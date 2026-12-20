@@ -47,11 +47,11 @@ fn invoke(state: Arc<AppState>, r: Value, progress: Channel<Value>) -> Result<Va
                 .edit(revision(&r)?, r["specimen"].clone())?,
         )?),
         "replace" => Ok(serde_json::to_value(
-            state
-                .store
-                .lock()
-                .unwrap()
-                .replace(revision(&r)?, r["specimen"].clone())?,
+            state.store.lock().unwrap().replace_with_network(
+                revision(&r)?,
+                r["specimen"].clone(),
+                serde_json::from_value(r["network"].clone())?,
+            )?,
         )?),
         "importBytes" => {
             let bytes: Vec<u8> = serde_json::from_value(r["bytes"].clone())?;

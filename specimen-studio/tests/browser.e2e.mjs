@@ -1,5 +1,6 @@
 import { chromium, expect, firefox, webkit } from '@playwright/test';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { storedWorkspace } from './stored-workspace.mjs';
 const base = process.env.STUDIO_URL ?? 'http://localhost:3000';
 const engine = process.env.STUDIO_BROWSER ?? 'chrome';
 const launchers = { chrome: chromium, firefox, webkit };
@@ -307,9 +308,9 @@ try {
   await expect(
     graph.getByRole('button', { name: 'Top', exact: true }),
   ).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByRole('region', { name: 'Agent approval' })).toHaveCount(
-    0,
-  );
+  await expect(
+    page.getByRole('region', { name: 'Agent approval' }),
+  ).toHaveCount(0);
   await page.getByLabel('Neurons', { exact: true }).fill('48');
   await page.getByRole('button', { name: 'Add layer', exact: true }).click();
   await expect(
@@ -343,27 +344,28 @@ try {
   await expect(page.getByRole('region', { name: 'Nodes' })).toBeVisible();
   await page.getByRole('button', { name: 'Calculate', exact: true }).click();
   await page.getByRole('button', { name: 'Move right', exact: true }).click();
+  await expect(page.locator('.toast')).toContainText('Node moved.');
   await expect(
     page.getByRole('row', { name: /Calculate/ }),
+    'Moving Calculate pins its position in the current view',
   ).toContainText('Pinned');
-  await page.waitForFunction(async () => {
-    const open = indexedDB.open('wdbx-specimen-studio');
-    const db = await new Promise((resolve, reject) => {
-      open.onsuccess = () => resolve(open.result);
-      open.onerror = () => reject(open.error);
-    });
-    const req = db.transaction('workspace', 'readonly').objectStore('workspace').get('active');
-    const record = await new Promise((resolve, reject) => {
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
-    });
-    db.close();
-    return record?.nodes?.find((item) => item.name === 'Calculate')?.pinned === true;
-  });
+  // Poll the resolved record. waitForFunction treats a pending promise as
+  // truthy and can reload before the debounced autosave commits.
+  await expect
+    .poll(async () => {
+      const { active } = await storedWorkspace(page);
+      return active?.nodes.find((item) => item.name === 'Calculate')?.pinned;
+    })
+    .toBe(true);
   await page.reload();
   await page.getByRole('tab', { name: 'Topology' }).click();
   await expect(
+    page.getByRole('row', { name: /Color check/ }),
+    'Reloading restores the taught node from the loaded specimen',
+  ).toBeVisible();
+  await expect(
     page.getByRole('row', { name: /Calculate/ }),
+    'Reloading restores the pinned position from the saved specimen',
   ).toContainText('Pinned');
   // Vision & models: the browser edition explains what the desktop adds.
   await page

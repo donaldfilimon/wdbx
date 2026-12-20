@@ -1,5 +1,6 @@
 import { chromium, expect, firefox, webkit } from '@playwright/test';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
+import { storedWorkspace } from './stored-workspace.mjs';
 
 const base = process.env.STUDIO_URL ?? 'http://localhost:3000';
 const engine = process.env.STUDIO_BROWSER ?? 'chrome';
@@ -50,6 +51,129 @@ async function scenario(name, exercise) {
 }
 
 try {
+  await scenario(
+    'an aborted import preserves both records and can be retried in place',
+    async (page) => {
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await expect
+        .poll(async () => (await storedWorkspace(page)).active?.name)
+        .toBe('Specimen 001');
+      const before = await storedWorkspace(page);
+      const chooser = page.waitForEvent('filechooser');
+      await page
+        .getByRole('button', { name: 'Load specimen', exact: true })
+        .click();
+      await (
+        await chooser
+      ).setFiles({
+        name: 'blue.md',
+        mimeType: 'text/markdown',
+        buffer: Buffer.from('# Ocean\n\nSky and sea.'),
+      });
+      const dialog = page.getByRole('dialog');
+      await expect(dialog).toContainText('layers');
+      const nextName = await dialog.locator('strong').innerText();
+      // Model a quota abort after the put succeeds. No request errors fire.
+      await page.evaluate(() => {
+        const original = Object.getOwnPropertyDescriptor(
+          IDBObjectStore.prototype,
+          'put',
+        );
+        IDBObjectStore.prototype.put = function (value, key) {
+          const request = original.value.call(this, value, key);
+          if (key === 'active') {
+            Object.defineProperty(IDBObjectStore.prototype, 'put', original);
+            request.addEventListener('success', () => this.transaction.abort());
+          }
+          return request;
+        };
+      });
+      const confirm = dialog.getByRole('button', {
+        name: 'Load specimen',
+        exact: true,
+      });
+      await confirm.click();
+      await expect(dialog.getByRole('alert')).toContainText(
+        'could not be stored',
+      );
+      expect(await storedWorkspace(page)).toEqual(before);
+      await confirm.click();
+      await expect(dialog).toHaveCount(0);
+      await expect(page.locator('.specimen-name')).toContainText(nextName);
+      await expect(
+        page.getByText('Stored on this device', { exact: true }),
+      ).toBeVisible();
+      await page.reload();
+      await expect(page.locator('.specimen-name')).toContainText(nextName);
+      const loaded = await storedWorkspace(page);
+      expect(loaded.active.name).toBe(nextName);
+      expect(loaded.network.layers).toHaveLength(2);
+    },
+  );
+
+  await scenario(
+    'undo works before Load and cannot revert into the previous workspace',
+    async (page) => {
+      await page.setViewportSize({ width: 1280, height: 900 });
+      const rename = async (name) => {
+        await page.locator('a[href="?view=settings"]').click();
+        await page.getByLabel('Specimen name', { exact: true }).fill(name);
+        await page
+          .getByRole('button', { name: 'Save settings', exact: true })
+          .click();
+        await page
+          .locator('nav[aria-label="Main navigation"] a[href="?view=studio"]')
+          .click();
+        await expect(page.locator('.specimen-name')).toContainText(name);
+      };
+      const undo = async () => {
+        const prompt = page.getByLabel('Prompt your specimen', { exact: true });
+        await prompt.fill('/undo');
+        await prompt.press('Enter');
+        await expect(prompt).toHaveValue('');
+      };
+      await rename('Exported specimen');
+      const download = page.waitForEvent('download');
+      await page
+        .getByRole('button', { name: 'Save specimen', exact: true })
+        .click();
+      const saved = await download;
+      await undo();
+      await expect(page.locator('.specimen-name')).toContainText(
+        'Specimen 001',
+      );
+      await rename('Temporary workspace');
+      const picker = page.getByLabel('Load specimen file');
+      await picker.setInputFiles(
+        'native/specimen-core/tests/fixtures/portable-archive/legacy-zip4.wdbxspecimen',
+      );
+      await expect(page.getByRole('alert')).toContainText('desktop app');
+      await expect(page.locator('.specimen-name')).toContainText(
+        'Temporary workspace',
+      );
+      await picker.setInputFiles({
+        name: saved.suggestedFilename(),
+        mimeType: 'application/json',
+        buffer: await readFile(await saved.path()),
+      });
+      const dialog = page.getByRole('dialog');
+      await dialog
+        .getByRole('button', { name: 'Load specimen', exact: true })
+        .click();
+      await expect(dialog).toHaveCount(0);
+      await expect(page.getByRole('alert')).toHaveCount(0);
+      await undo();
+      await expect(page.getByRole('alert')).toContainText('Nothing to undo');
+      await expect(
+        page.getByText('Stored on this device', { exact: true }),
+      ).toBeVisible();
+      await page.reload();
+      await expect(page.locator('.specimen-name')).toContainText(
+        'Exported specimen',
+      );
+    },
+  );
+
   await scenario('empty prompts cannot be submitted', async (page) => {
     const run = page.getByRole('button', { name: 'Run cycle', exact: true });
     const prompt = page.getByLabel('Prompt your specimen', { exact: true });

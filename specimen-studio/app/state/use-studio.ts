@@ -20,9 +20,7 @@ import { kernelUrls } from '@/lib/specimen/kernel-url';
 import {
   compositionNetwork,
   downloadText,
-  loadNetwork,
   loadWorkspace,
-  persistNetwork,
   persistWorkspace,
   replaceWorkspace,
 } from '@/lib/specimen/storage';
@@ -73,6 +71,7 @@ export function useStudio(
     [pendingNetwork, setPendingNetwork] = useState<Network | null>(null),
     [pendingSummary, setPendingSummary] = useState(''),
     [pendingKind, setPendingKind] = useState('specimen'),
+    [replacementError, setReplacementError] = useState(''),
     [networkEpoch, setNetworkEpoch] = useState(0),
     [replies, setReplies] = useState<{ id: number; text: string }[]>([]);
   const fileRef = useRef<HTMLInputElement>(null),
@@ -134,6 +133,7 @@ export function useStudio(
       if (!preserveReturn && document.activeElement instanceof HTMLElement)
         dialogReturnRef.current = document.activeElement;
       setNodePattern(next === 'node' ? pattern : undefined);
+      setReplacementError('');
       setDialog(next);
     },
     [],
@@ -316,6 +316,24 @@ export function useStudio(
       return null;
     }
   }, []);
+  /** Show a specimen only after the store has committed its replacement. */
+  const swapIn = useCallback(
+    (specimen: Specimen, message: string, networkChanged = false) => {
+      undoStack.current = [];
+      setRunOutcome('idle');
+      setTrace([]);
+      commit(specimen);
+      if (networkChanged) setNetworkEpoch((epoch) => epoch + 1);
+      setStorageEnabled(true);
+      setDialog(null);
+      setPendingLoad(null);
+      setPendingNetwork(null);
+      setSelected('');
+      setError('');
+      announce(message);
+    },
+    [commit, announce],
+  );
   const run = useCallback(
     async (raw: string) => {
       if (!hydrated || busy) return;
@@ -385,10 +403,8 @@ export function useStudio(
           if (isDesktop()) {
             void importNative()
               .then((snapshot) => {
-                if (snapshot?.specimen) {
-                  undoStack.current = [];
-                  commit(snapshot.specimen);
-                }
+                if (snapshot?.specimen)
+                  swapIn(snapshot.specimen, 'Specimen loaded.', true);
               })
               .catch((e) => setError(formatKernelError(e)));
           } else fileRef.current?.click();
@@ -501,6 +517,7 @@ export function useStudio(
       pushUndo,
       reply,
       revealDock,
+      swapIn,
     ],
   );
   const auditAgent = useCallback(
@@ -605,24 +622,20 @@ export function useStudio(
     );
     announce('Complete specimen downloaded.');
   };
-  /** Show a specimen the store already holds in place of the current one. */
-  const swapIn = (specimen: Specimen, message: string) => {
-    undoStack.current = [];
-    setRunOutcome('idle');
-    setTrace([]);
-    commit(specimen);
-    setStorageEnabled(true);
-    setDialog(null);
-    setSelected('');
-    announce(message);
-  };
   const startOver = async () => {
+    if (confirmingLoad.current) return;
+    confirmingLoad.current = true;
+    setReplacementError('');
     try {
       const starter = seedSpecimen();
       await replaceWorkspace(starter);
       swapIn(starter, 'Starter specimen ready.');
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not start over.');
+      setReplacementError(
+        e instanceof Error ? e.message : 'Could not start over.',
+      );
+    } finally {
+      confirmingLoad.current = false;
     }
   };
   const load = async (file?: File) => {
@@ -636,7 +649,8 @@ export function useStudio(
         const snapshot = await importNativeBytes(
           new Uint8Array(await file.arrayBuffer()),
         );
-        if (snapshot.specimen) swapIn(snapshot.specimen, 'Specimen loaded.');
+        if (snapshot.specimen)
+          swapIn(snapshot.specimen, 'Specimen loaded.', true);
         return;
       }
       const adapted = adaptImport(await file.text(), file.name);
@@ -654,18 +668,18 @@ export function useStudio(
   const confirmLoad = async () => {
     if (!pendingLoad || confirmingLoad.current) return;
     confirmingLoad.current = true;
+    setReplacementError('');
     try {
-      // Persist first so a desktop revision advances before the specimen
-      // autosave writes against the previous revision.
-      if (pendingNetwork) {
-        const stored = await loadNetwork();
-        await persistNetwork(pendingNetwork, stored.revision);
-        setNetworkEpoch((epoch) => epoch + 1);
-      }
-      await replaceWorkspace(pendingLoad);
-      swapIn(pendingLoad, pendingSummary || 'Specimen loaded.');
+      await replaceWorkspace(pendingLoad, pendingNetwork);
+      swapIn(
+        pendingLoad,
+        pendingSummary || 'Specimen loaded.',
+        !!pendingNetwork,
+      );
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not load the specimen.');
+      setReplacementError(
+        e instanceof Error ? e.message : 'Could not load the specimen.',
+      );
     } finally {
       confirmingLoad.current = false;
     }
@@ -689,6 +703,7 @@ export function useStudio(
     pendingNetwork,
     pendingSummary,
     pendingKind,
+    replacementError,
     networkEpoch,
     confirmLoad,
     startOver,

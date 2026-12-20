@@ -1,4 +1,5 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
+import type { Network } from './kernel';
 import type { Cycle, Specimen, TraceStep } from './types';
 export const isDesktop = () =>
   typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
@@ -68,8 +69,8 @@ export function persistNative(specimen: Specimen) {
   });
 }
 /** Reset or load: the store keeps a recovery copy of what was there. */
-export function replaceNative(specimen: Specimen) {
-  return nativeOperation<NativeSnapshot>({ op: 'replace', specimen });
+export function replaceNative(specimen: Specimen, network?: Network | null) {
+  return nativeOperation<NativeSnapshot>({ op: 'replace', specimen, network });
 }
 export function importNativeBytes(bytes: Uint8Array) {
   return nativeOperation<NativeSnapshot>({
@@ -115,6 +116,7 @@ export async function nativeReview(
 ) {
   await persistNative(source);
   return serial(async () => {
+    signal?.throwIfAborted();
     const jobId = crypto.randomUUID();
     const cancel = () => {
       void invoke('cancel_job', { jobId });

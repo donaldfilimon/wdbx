@@ -619,3 +619,46 @@ fn starting_over_after_a_mutation_saves_and_keeps_a_recovery_copy() {
     assert_eq!(copies.len(), 1);
     assert!(copies[0].contains("\"slot\":\"gone\""));
 }
+
+#[test]
+fn adapted_import_saves_and_recovers_the_matching_network_and_specimen() {
+    let temp = tempfile::tempdir().unwrap();
+    let mut store = Store::open(temp.path()).unwrap();
+    let original = store.edit(0, starter()).unwrap();
+    let mut specimen = starter();
+    specimen["name"] = json!("Adapted import");
+    let mut network = Network::default();
+    network.layers[0].biases[0] = 0.375;
+    let mut invalid = network.clone();
+    invalid.layers.clear();
+    assert!(
+        store
+            .replace_with_network(1, specimen.clone(), Some(invalid))
+            .is_err()
+    );
+    assert!(
+        store
+            .replace_with_network(0, specimen.clone(), Some(network.clone()))
+            .is_err()
+    );
+    assert_eq!(json!(store.snapshot), json!(original));
+    let loaded = store
+        .replace_with_network(1, specimen.clone(), Some(network.clone()))
+        .unwrap();
+    assert_eq!(loaded.revision, 2);
+    drop(store);
+
+    let mut reopened = Store::open(temp.path()).unwrap();
+    assert_eq!(reopened.snapshot.specimen, specimen);
+    assert_eq!(json!(reopened.snapshot.network), json!(network));
+    let copies: Vec<_> = std::fs::read_dir(temp.path().join("recovery"))
+        .unwrap()
+        .map(|e| std::fs::read(e.unwrap().path()).unwrap())
+        .collect();
+    assert_eq!(copies.len(), 1);
+    let recovered: specimen_core::persistence::Snapshot =
+        serde_json::from_slice(&copies[0]).unwrap();
+    assert_eq!(json!(recovered), json!(original));
+    let reset = reopened.replace(2, starter()).unwrap();
+    assert_eq!(json!(reset.network), json!(network));
+}
