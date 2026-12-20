@@ -1,0 +1,19 @@
+{
+  "fanoutLimit": 19,
+  "phrases": { "C": "2+2", "G": "hello" },
+  "join": "; say blue 2 times; 4+8; 6+7; 10+1; 7+4; ",
+  "layouts": [
+    "CC",
+    "CCCC",
+    "CG",
+    "GC",
+    "CCG",
+    "CGC",
+    "GCC",
+    "GCG",
+    "CGCG",
+    "GCCC"
+  ],
+  "seeds": [1, 2, 17, 42],
+  "retries": ["/right green", "/wrong", "/wrong amber"]
+}

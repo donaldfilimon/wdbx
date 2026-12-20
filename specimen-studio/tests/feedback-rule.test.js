@@ -77,7 +77,12 @@ test('legacy and current coins replay by concrete contributor in either order', 
       }
     }
   }
-  expect([...pairs].sort()).toEqual(['00', '01', '10', '11']);
+  expect([...pairs].sort((a, b) => a.localeCompare(b))).toEqual([
+    '00',
+    '01',
+    '10',
+    '11',
+  ]);
 });
 
 test('two green spans share a single trial across plain and paired saves', async () => {
