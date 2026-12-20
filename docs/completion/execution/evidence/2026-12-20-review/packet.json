@@ -1,0 +1,652 @@
+{
+  "scope": "local observations only",
+  "review_revision": "8e280ff2cff8d3a301f3e8b67419cdf438df1988",
+  "studio_revision": "d4de4b90b238d0298561ba7323442486e0f0829f",
+  "register_sha256": "bff7da1b48a6fbd0b049059be5e326b0a607e05c8e28b64d14cea96a03b861bb",
+  "receipts": {
+    "native": {
+      "file": "20261220-001717-31466.log",
+      "sha256": "95637c27f26e914da885764898cdfb3ed2a76339cd1c16e41dfa517ccc144d51",
+      "command": "bun run test:native"
+    },
+    "browser": {
+      "file": "20261220-001749-31443.log",
+      "sha256": "392e80e86f6bccfbb158e924e1e2e0e6b5a5f29a893365dec0275cb5e86c11f8",
+      "command": "bun run check"
+    },
+    "scope": {
+      "file": "20261220-002024-63185.log",
+      "sha256": "203abc67486d0ca3f52da76a696ea2e068d6a7b05abe2d94d95c3f7d6d8198e6",
+      "command": "python3 docs/completion/execution/evidence/2026-12-20-studio/check-profile-scope.py d4de4b90b238d0298561ba7323442486e0f0829f"
+    },
+    "size": {
+      "file": "20261220-002024-63227.log",
+      "sha256": "2f9b7bf046562497de66a34a353e4307effe689018302272269b6eb525d0d9b1",
+      "command": "bash tools/check_rust_sizes.sh"
+    }
+  },
+  "suites": {
+    "cycle": {
+      "path": "specimen-studio/native/specimen-kernel/tests/cycle_acceptance.rs",
+      "receipt": "native",
+      "tests": {
+        "keys": "s16_activator_and_vote_retrieve_distinct_relevant_subdata",
+        "atp": "s24_buildup_release_and_cooldown_survive_json_roundtrip_without_jitter_drift",
+        "strength": "s28_losing_maximum_strength_restores_jitter_without_changing_attachment_mode",
+        "visits": "s18_side_lookups_only_visit_key_hits_and_matching_phrases"
+      }
+    },
+    "growth": {
+      "path": "specimen-studio/native/specimen-kernel/tests/growth_acceptance.rs",
+      "receipt": "native",
+      "tests": {
+        "remix": "s32_only_a_valid_remix_retires_the_last_ref_and_persists_its_mapping",
+        "invalidRemix": "s32_rejected_retirement_alignment_or_remix_leaves_the_pool_untouched",
+        "equivalents": "s36_equivalent_arithmetic_is_inhibited_across_all_insertion_paths",
+        "versions": "s36_versioned_pairs_survive_removal_and_cleanup_and_reject_unknown_rules",
+        "retired": "s32_growth_cannot_reuse_a_retired_id_after_node_removal"
+      }
+    },
+    "lookup": {
+      "path": "specimen-studio/native/specimen-kernel/tests/lookup_sandbox.rs",
+      "receipt": "native",
+      "tests": {
+        "timing": "s41_loop_wins_near_tie_without_raft_dispatch_and_at_five_percent_index_wins",
+        "incomplete": "s41_incomplete_but_faster_rafts_are_disqualified",
+        "limits": "s41_small_tables_bypass_dispatch_and_limits_are_never_raised"
+      }
+    },
+    "node": {
+      "path": "specimen-studio/native/specimen-core/tests/node_boundary.rs",
+      "receipt": "native",
+      "tests": {
+        "node": "ch01_ch02_ch04_ch26_shared_address_never_grants_a_vote_or_feedback"
+      }
+    },
+    "facts": {
+      "path": "specimen-studio/native/specimen-core/tests/personal.rs",
+      "receipt": "native",
+      "tests": {
+        "edit": "correction_forget_and_rebuild_never_replay_a_stale_revision",
+        "owners": "independent_users_and_tenants_never_share_reads_handles_or_revisions",
+        "cancelled": "invalid_identities_programs_and_cancelled_edits_publish_nothing",
+        "missing": "a_missing_rebuild_blob_invalidates_both_cached_views",
+        "relearn": "fresh_explicit_relearning_never_reuses_old_fact_handles",
+        "label": "an_inconsistent_owner_label_on_disk_is_not_accepted",
+        "exclusive": "same_owner_writer_is_exclusive_but_other_owners_work_concurrently"
+      }
+    },
+    "search": {
+      "path": "specimen-studio/native/specimen-core/tests/personal_search.rs",
+      "receipt": "native",
+      "tests": {
+        "dispatch": "scope_checks_precede_search_dispatch_and_cancellation",
+        "reindex": "corrections_and_forgets_replace_every_active_index_and_invalidate_old_jobs",
+        "terms": "bounded_all_term_search_keeps_order_and_cancellation",
+        "foreign": "swapping_a_foreign_blob_disables_lookup_and_search_until_reconciled",
+        "interrupted": "reopen_after_ledger_append_before_journal_commit_never_serves_a_stale_view",
+        "recreate": "deleting_and_recreating_an_identical_key_and_value_never_reuses_work_or_identity",
+        "roots": "zero_revision_same_owner_in_different_roots_does_not_admit_foreign_work"
+      }
+    },
+    "admission": {
+      "path": "specimen-studio/native/specimen-core/src/personal.rs",
+      "receipt": "native",
+      "tests": {
+        "divergent": "personal::tests::divergent_legacy_snapshot_is_never_served_even_after_reopen",
+        "preflight": "personal::tests::refused_preflight_leaves_prior_revision_readable_and_the_host_keeps_its_draft",
+        "partial": "personal::tests::an_actual_commit_refusal_after_preflight_preserves_the_first_receipt"
+      }
+    },
+    "tickets": {
+      "path": "specimen-studio/native/specimen-core/src/personal/search.rs",
+      "receipt": "native",
+      "tests": {
+        "waiting": "personal::search::tests::only_the_owner_can_cancel_a_waiting_search_and_the_permit_is_released",
+        "racing": "personal::search::tests::ticket_cancellation_survives_early_eviction_and_late_empty_publication"
+      }
+    },
+    "resource": {
+      "path": "specimen-studio/tests/resource-trace.test.js",
+      "receipt": "browser",
+      "tests": {
+        "wasmTrace": "S18 WASM streams post-index candidate visits without changing the saved v1 trace"
+      }
+    },
+    "idle": {
+      "path": "specimen-studio/tests/idle-maintenance.test.js",
+      "receipt": "browser",
+      "tests": {
+        "draw": "S37 samples a new interval and one independent coin each time",
+        "yield": "S37 yields to foreground work without spending its coin",
+        "overlap": "S37 does not overlap a pending job or rearm after cleanup",
+        "interruptedIdle": "S37 reports failed maintenance then waits a freshly drawn delay",
+        "pause": "S37 pauses the current idle interval during foreground work",
+        "overtaken": "S37 warns on a committed native race and discards stale browser proposals"
+      }
+    },
+    "wasm": {
+      "path": "specimen-studio/tests/node-boundary.test.js",
+      "receipt": "browser",
+      "tests": {
+        "wasmNode": "CH01 CH02 CH04 CH26 shared addresses never grant a vote or feedback in WASM"
+      }
+    },
+    "scope": {
+      "path": "docs/completion/execution/evidence/2026-12-20-studio/check-profile-scope.py",
+      "receipt": "scope",
+      "tests": {
+        "paths": "check_paths",
+        "workspaces": "check_workspaces",
+        "controls": "main"
+      }
+    },
+    "size": {
+      "path": "tools/check_rust_sizes.sh",
+      "receipt": "size",
+      "tests": {
+        "size": "bash tools/check_rust_sizes.sh"
+      }
+    }
+  },
+  "gaps": {
+    "G01": {
+      "artifacts": [
+        "docs/completion/execution/evidence/2026-12-20-studio/profile-isolation.md"
+      ],
+      "sources": [
+        "crates/abi-compute/src/cpu.rs"
+      ],
+      "success": {
+        "checks": [
+          "controls"
+        ],
+        "observation": "Historical scope check found the expected main checkout, one worktree and the protected CPU source."
+      },
+      "boundary": {
+        "checks": [
+          "paths"
+        ],
+        "observation": "Compared all 37 changed paths since the base and the five paths of the final Studio change separately."
+      },
+      "negative": {
+        "checks": [
+          "paths",
+          "controls"
+        ],
+        "observation": "The in-memory control removed personal.rs from the final path set and was refused."
+      },
+      "remaining": "Review each new commit separately. Git history cannot prove that unrelated local state was always preserved."
+    },
+    "G02": {
+      "artifacts": [
+        "docs/completion/execution/evidence/2026-12-20-studio/profile-isolation.md"
+      ],
+      "sources": [
+        "specimen-studio/native/specimen-core/tests/personal_search.rs"
+      ],
+      "success": {
+        "checks": [
+          "paths",
+          "reindex"
+        ],
+        "observation": "Reviewed changes used isolated temporary profiles for correction, search and reopen."
+      },
+      "boundary": {
+        "checks": [
+          "roots"
+        ],
+        "observation": "Two temporary roots with the same owner and initial revision reject each other’s work."
+      },
+      "negative": {
+        "checks": [
+          "paths",
+          "controls"
+        ],
+        "observation": "The in-memory addition of unexpected/runtime.db failed the reviewed path check."
+      },
+      "remaining": "The path list cannot establish absence of live-store access or external actions. Review execution and data custody independently."
+    },
+    "G05": {
+      "artifacts": [
+        "docs/completion/execution/evidence/2026-12-20-studio/profile-isolation.md",
+        "docs/completion/execution/evidence/2026-12-20-studio/personal-memory.md"
+      ],
+      "sources": [
+        "specimen-studio/native/specimen-core/src/personal.rs",
+        "specimen-studio/native/specimen-core/src/personal/search.rs",
+        "specimen-studio/native/specimen-core/src/persistence.rs",
+        "specimen-studio/native/specimen-core/src/persistence/canonical.rs"
+      ],
+      "success": {
+        "checks": [
+          "edit",
+          "reindex",
+          "relearn",
+          "preflight"
+        ],
+        "observation": "Correction, logical forget, rebuild and fresh learning replace the active projection. A known admission refusal preserves prior readable state."
+      },
+      "boundary": {
+        "checks": [
+          "terms",
+          "exclusive",
+          "recreate",
+          "roots",
+          "waiting",
+          "racing"
+        ],
+        "observation": "Search accepts limits one and 100. The same identity and text get a fresh fact ID after deletion. A second writer is refused. Cancellation holds through queue eviction and empty completion."
+      },
+      "negative": {
+        "checks": [
+          "owners",
+          "dispatch",
+          "cancelled",
+          "missing",
+          "label",
+          "foreign",
+          "interrupted",
+          "divergent",
+          "partial"
+        ],
+        "observation": "Wrong scope, cancelled edits and missing or swapped content withhold access or publication. Reopening a partial commit or a ledger-only correction refuses stale reads."
+      },
+      "remaining": "The host supplies identity. Test authenticated shared storage, backups, exports, remote jobs and restores separately. Retained blobs, history and object keys have no physical erasure proof."
+    },
+    "G12": {
+      "artifacts": [
+        "docs/completion/execution/evidence/2026-12-20-studio/profile-isolation.md"
+      ],
+      "sources": [
+        "Cargo.toml",
+        "specimen-studio/Cargo.toml",
+        "specimen-studio/Cargo.lock",
+        "specimen-studio/native/specimen-core/Cargo.toml",
+        "specimen-studio/native/specimen-kernel/Cargo.toml"
+      ],
+      "success": {
+        "checks": [
+          "size",
+          "workspaces"
+        ],
+        "observation": "The repository Rust size check passed. Studio remained a separate workspace with three local edges."
+      },
+      "boundary": {
+        "checks": [
+          "workspaces"
+        ],
+        "observation": "Each local package resolves to its adjacent crate and appears once without a registry source in the Studio lockfile."
+      },
+      "negative": {
+        "checks": [
+          "controls",
+          "workspaces"
+        ],
+        "observation": "In-memory merged members, an unexpected package source and a Git dependency were rejected."
+      },
+      "remaining": "Repeat on each revision. The repository size script excludes the separate Studio workspace. It does not measure third-party or Studio Rust files."
+    },
+    "CH01": {
+      "artifacts": [
+        "docs/completion/execution/evidence/2026-12-20-studio/node-boundary.md"
+      ],
+      "sources": [
+        "specimen-studio/native/specimen-kernel/src/engine.rs",
+        "specimen-studio/native/specimen-kernel/src/mutate.rs",
+        "specimen-studio/conformance/node-boundary.json"
+      ],
+      "success": {
+        "checks": [
+          "node",
+          "wasmNode"
+        ],
+        "observation": "Distinct originals share an address without merging their node identities."
+      },
+      "boundary": {
+        "checks": [
+          "node",
+          "wasmNode"
+        ],
+        "observation": "Twenty entries fill the node while explicit creation of peer nodes beyond twenty succeeds."
+      },
+      "negative": {
+        "checks": [
+          "node",
+          "wasmNode"
+        ],
+        "observation": "The 21st entry and an exact duplicate original fail without overwriting peers."
+      },
+      "remaining": "Reconcile the remaining authority and interpretation rows with the current implementation."
+    },
+    "CH02": {
+      "artifacts": [
+        "docs/completion/execution/evidence/2026-12-20-studio/node-boundary.md"
+      ],
+      "sources": [
+        "specimen-studio/native/specimen-kernel/src/engine.rs",
+        "specimen-studio/native/specimen-kernel/src/mutate.rs",
+        "specimen-studio/conformance/node-boundary.json"
+      ],
+      "success": {
+        "checks": [
+          "node",
+          "wasmNode"
+        ],
+        "observation": "Two matching spellings produce two contributors with traceable source votes."
+      },
+      "boundary": {
+        "checks": [
+          "node",
+          "wasmNode"
+        ],
+        "observation": "Retrieval covers 42 candidates with checkpoints at 13, 26, 39 and 42."
+      },
+      "negative": {
+        "checks": [
+          "node",
+          "wasmNode"
+        ],
+        "observation": "The same address for station 99 yields no votes or contributors."
+      },
+      "remaining": "Test other organs, host dispatch, capability boundaries and actual worker parity."
+    },
+    "CH04": {
+      "artifacts": [
+        "docs/completion/execution/evidence/2026-12-20-studio/node-boundary.md"
+      ],
+      "sources": [
+        "specimen-studio/native/specimen-kernel/src/engine.rs",
+        "specimen-studio/native/specimen-kernel/src/mutate.rs",
+        "specimen-studio/conformance/node-boundary.json"
+      ],
+      "success": {
+        "checks": [
+          "node",
+          "wasmNode"
+        ],
+        "observation": "Feedback removes only the selected contributor. Native reopen and rebuild preserve its single tombstone."
+      },
+      "boundary": {
+        "checks": [
+          "node",
+          "wasmNode"
+        ],
+        "observation": "Two exact endpoint votes score 100 with zero jitter. Other entries survive unchanged."
+      },
+      "negative": {
+        "checks": [
+          "node",
+          "wasmNode"
+        ],
+        "observation": "Replaying the same feedback fails."
+      },
+      "remaining": "Check negative endpoints, shared comparison caps, slot history, disjointness, yielding and persistence for other organs."
+    },
+    "CH26": {
+      "artifacts": [
+        "docs/completion/execution/evidence/2026-12-20-studio/node-boundary.md"
+      ],
+      "sources": [
+        "specimen-studio/native/specimen-kernel/src/engine.rs",
+        "specimen-studio/native/specimen-kernel/src/mutate.rs",
+        "specimen-studio/conformance/node-boundary.json"
+      ],
+      "success": {
+        "checks": [
+          "node",
+          "wasmNode"
+        ],
+        "observation": "The shared fixture links pattern storage, address lookup and contributor feedback on both hosts."
+      },
+      "boundary": {
+        "checks": [
+          "node",
+          "wasmNode"
+        ],
+        "observation": "The fixture keeps 23 nodes and 42 entries distinct."
+      },
+      "negative": {
+        "checks": [
+          "node",
+          "wasmNode"
+        ],
+        "observation": "Duplicate originals fail and an unmatched same-address input contributes no vote."
+      },
+      "remaining": "Reconcile all 29 source-map rows. Global scan accounting and the contact ledger remain outside this fixture."
+    },
+    "S16": {
+      "artifacts": [
+        "docs/completion/execution/evidence/2026-12-20-studio/acceptance.md"
+      ],
+      "sources": [
+        "specimen-studio/native/specimen-kernel/src/engine.rs",
+        "specimen-studio/native/specimen-kernel/src/engine/resources.rs"
+      ],
+      "success": {
+        "checks": [
+          "keys"
+        ],
+        "observation": "The activator and vote retrieve their own relevant original and contribute the corresponding reply text."
+      },
+      "boundary": {
+        "checks": [
+          "keys"
+        ],
+        "observation": "Reversing the input rows, removing either side and keeping only the decoy preserve the expected reference set."
+      },
+      "negative": {
+        "checks": [
+          "keys"
+        ],
+        "observation": "The unrelated original in the same bucket contributes neither a reference nor reply text."
+      },
+      "remaining": "Review additional contexts, normalization rules and host parity separately."
+    },
+    "S18": {
+      "artifacts": [
+        "docs/completion/execution/evidence/2026-12-20-studio/acceptance.md"
+      ],
+      "sources": [
+        "specimen-studio/native/specimen-kernel/src/engine.rs",
+        "specimen-studio/native/specimen-kernel/src/engine/resources.rs"
+      ],
+      "success": {
+        "checks": [
+          "visits",
+          "wasmTrace"
+        ],
+        "observation": "Compose progress reports post-index candidates. The per-cycle trace keeps its original persisted shape."
+      },
+      "boundary": {
+        "checks": [
+          "visits"
+        ],
+        "observation": "Empty, four-row and 1,024-row fixtures report zero, six and six candidate visits respectively with one node comparison."
+      },
+      "negative": {
+        "checks": [
+          "visits",
+          "wasmTrace"
+        ],
+        "observation": "Unrelated rows do not count as hits. The live candidate count never enters the saved trace."
+      },
+      "remaining": "Visits omit index construction. Check other organ routes and complete scan accounting before drawing cost or scalability conclusions."
+    },
+    "S24": {
+      "artifacts": [
+        "docs/completion/execution/evidence/2026-12-20-studio/acceptance.md"
+      ],
+      "sources": [
+        "specimen-studio/native/specimen-kernel/src/engine.rs"
+      ],
+      "success": {
+        "checks": [
+          "atp"
+        ],
+        "observation": "ATP builds and releases across cycles. JSON round trips preserve the intended state."
+      },
+      "boundary": {
+        "checks": [
+          "atp"
+        ],
+        "observation": "The controlled clock compares 29,999 ms of cooldown with the first allowed recharge at 30,000 ms."
+      },
+      "negative": {
+        "checks": [
+          "atp"
+        ],
+        "observation": "Jitter-on and jitter-off votes diverge while ATP remains equal. A premature recharge would fail this check."
+      },
+      "remaining": "Exercise a real persisted close and reopen and independently verify the full host timing model."
+    },
+    "S28": {
+      "artifacts": [
+        "docs/completion/execution/evidence/2026-12-20-studio/acceptance.md"
+      ],
+      "sources": [
+        "specimen-studio/native/specimen-kernel/src/engine.rs",
+        "specimen-studio/native/specimen-kernel/src/mutate.rs"
+      ],
+      "success": {
+        "checks": [
+          "strength"
+        ],
+        "observation": "A landed negative trial reduces strength from ten to nine and restores jitter."
+      },
+      "boundary": {
+        "checks": [
+          "strength"
+        ],
+        "observation": "Both hard and soft attachments keep their mode across feedback and the next cycle."
+      },
+      "negative": {
+        "checks": [
+          "strength"
+        ],
+        "observation": "A missed trial leaves strength at ten with zero jitter. This is a negative control, not an admission failure."
+      },
+      "remaining": "Review other strength transitions and cross-host feedback parity."
+    },
+    "S32": {
+      "artifacts": [
+        "docs/completion/execution/evidence/2026-12-20-studio/acceptance.md"
+      ],
+      "sources": [
+        "specimen-studio/native/specimen-kernel/src/engine.rs",
+        "specimen-studio/native/specimen-kernel/src/engine/alignment.rs",
+        "specimen-studio/native/specimen-kernel/src/mutate.rs"
+      ],
+      "success": {
+        "checks": [
+          "remix"
+        ],
+        "observation": "A valid remix retires w4 and retains the slot mapping through serialization and PHAGY."
+      },
+      "boundary": {
+        "checks": [
+          "remix"
+        ],
+        "observation": "The shuffled five-to-four fixture identifies the retired slot by immutable reference."
+      },
+      "negative": {
+        "checks": [
+          "invalidRemix",
+          "retired",
+          "remix"
+        ],
+        "observation": "A remixed tail, failed alignment or invalid remix leaves the pool intact. Corrupt mappings and reuse of retired IDs fail."
+      },
+      "remaining": "Review other corpus shapes, larger assignments and end-to-end persistence of all slot histories."
+    },
+    "S36": {
+      "artifacts": [
+        "docs/completion/execution/evidence/2026-12-20-studio/acceptance.md"
+      ],
+      "sources": [
+        "specimen-studio/native/specimen-kernel/src/mutate.rs"
+      ],
+      "success": {
+        "checks": [
+          "equivalents"
+        ],
+        "observation": "The local arithmetic subset blocks configured equivalent pairs across insertion paths and accepts a different result."
+      },
+      "boundary": {
+        "checks": [
+          "versions"
+        ],
+        "observation": "The versioned rule survives removal, cleanup and serialization."
+      },
+      "negative": {
+        "checks": [
+          "equivalents",
+          "versions"
+        ],
+        "observation": "Inhibited originals and configured aliases are refused. An unknown version fails even after an earlier matching row."
+      },
+      "remaining": "Only the public local v1 arithmetic subset is covered. Wider fan-out, other policies and private commitments remain outside this observation."
+    },
+    "S37": {
+      "artifacts": [
+        "docs/completion/execution/evidence/2026-12-20-studio/acceptance.md"
+      ],
+      "sources": [
+        "specimen-studio/app/state/idle-maintenance.ts",
+        "specimen-studio/app/state/use-studio.ts"
+      ],
+      "success": {
+        "checks": [
+          "draw"
+        ],
+        "observation": "The controlled timer chooses PHAGY, mutation and PHAGY at newly drawn 60, 75 and 105 second intervals."
+      },
+      "boundary": {
+        "checks": [
+          "yield",
+          "pause",
+          "overlap"
+        ],
+        "observation": "Foreground activity pauses the countdown. An unfinished job cannot overlap another job or rearm after cleanup."
+      },
+      "negative": {
+        "checks": [
+          "interruptedIdle",
+          "overtaken"
+        ],
+        "observation": "Failure reports an error before a fresh delay. A foreground race discards the stale browser proposal and warns after native commit."
+      },
+      "remaining": "The tests inject timer and handler outcomes. Verify the actual desktop race, tag semantics and scheduling fairness independently."
+    },
+    "S41": {
+      "artifacts": [
+        "docs/completion/execution/evidence/2026-12-20-studio/acceptance.md"
+      ],
+      "sources": [
+        "specimen-studio/native/specimen-kernel/src/identity/mod.rs",
+        "specimen-studio/native/specimen-kernel/src/identity/sandbox.rs"
+      ],
+      "success": {
+        "checks": [
+          "timing"
+        ],
+        "observation": "Matching ordered results permit timing comparison. The loop wins at 104 against 100 and the index at 105 against 100."
+      },
+      "boundary": {
+        "checks": [
+          "limits"
+        ],
+        "observation": "A 64-row table avoids dispatch. The fallback keeps all 43 hits for the tested key."
+      },
+      "negative": {
+        "checks": [
+          "incomplete",
+          "limits",
+          "timing"
+        ],
+        "observation": "Incomplete worker results lose despite faster injected times. Invalid limits, an empty query set and cancellation are rejected."
+      },
+      "remaining": "The opt-in sandbox uses injected timings. Production selection, hardware speed and the default text-v2 path remain separate."
+    }
+  }
+}
