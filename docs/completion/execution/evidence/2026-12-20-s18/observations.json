@@ -1,0 +1,69 @@
+{
+  "scope": "S18 direct text-v2 calls on synthetic examples only",
+  "columns": [
+    "retrieved",
+    "searchText",
+    "votingText",
+    "suppliedVisual",
+    "survivors",
+    "attachedJobs",
+    "negationSkips",
+    "visited",
+    "resourceCandidates",
+    "votes"
+  ],
+  "instrumented_baseline": {
+    "engine_sha256": "d2fd2fc452901fba9b62ccad893ad80fb76de427efae16e2c4c6d7b50c0b7bfe",
+    "logs": {
+      "native": {
+        "name": "20261220-034028-14114.log",
+        "sha256": "99b5626e2e297da7125c41a754b37eff9204e0b60cf402266c36da974029c264"
+      },
+      "wasm": {
+        "name": "20261220-034109-14629.log",
+        "sha256": "e4b6b1dab2d30f120ceb0b5538ea0d4cc2b24162bf469772d201f7311c5f33f4"
+      }
+    },
+    "rows": {
+      "exact": [1, 1, 1, 0, 1, 0, 0, 1, 0, 1],
+      "side": [1, 1, 1, 0, 1, 0, 0, 1, 6, 1],
+      "side-large": [1, 1, 1, 0, 1, 0, 0, 1, 6, 1],
+      "missing": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "prefilter": [1, 1, 0, 0, 0, 0, 0, 0, 0, 0],
+      "mixed": [3, 3, 1, 0, 1, 0, 0, 1, 0, 1],
+      "threshold": [1, 1, 1, 0, 1, 0, 0, 1, 0, 0],
+      "negated": [1, 1, 0, 0, 1, 0, 1, 1, 0, 0],
+      "attached": [1, 1, 2, 0, 1, 1, 0, 2, 0, 2],
+      "attached-miss": [1, 1, 2, 0, 1, 1, 0, 2, 0, 1],
+      "attached-negated": [1, 1, 1, 0, 1, 1, 1, 2, 0, 1]
+    },
+    "totals": [12, 12, 10, 0, 9, 3, 2, 12, 12, 8]
+  },
+  "corrected": {
+    "engine_sha256": "0c6ae4725eb3b86a3b0e8701b254c5431984ba887a04720425be8e40bcbc3a7a",
+    "logs": {
+      "native": {
+        "name": "20261220-034611-25478.log",
+        "sha256": "ae1547f72e03ff2ed1f32e9750be1c6d1bef52ea1cfdc8ab578e58c343bcfa85"
+      },
+      "wasm": {
+        "name": "20261220-034614-25458.log",
+        "sha256": "5e206219674dc01ae07e419ecdf69a4f0cefe85d383f50ab2d810cbb6518d885"
+      }
+    },
+    "rows": {
+      "exact": [1, 1, 0, 0, 1, 0, 0, 1, 0, 1],
+      "side": [1, 1, 0, 0, 1, 0, 0, 1, 6, 1],
+      "side-large": [1, 1, 0, 0, 1, 0, 0, 1, 6, 1],
+      "missing": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+      "prefilter": [1, 1, 0, 0, 0, 0, 0, 0, 0, 0],
+      "mixed": [3, 3, 0, 0, 1, 0, 0, 1, 0, 1],
+      "threshold": [1, 1, 0, 0, 1, 0, 0, 1, 0, 0],
+      "negated": [1, 1, 0, 0, 1, 0, 1, 1, 0, 0],
+      "attached": [1, 1, 1, 0, 1, 1, 0, 2, 0, 2],
+      "attached-miss": [1, 1, 1, 0, 1, 1, 0, 2, 0, 1],
+      "attached-negated": [1, 1, 0, 0, 1, 1, 1, 2, 0, 1]
+    },
+    "totals": [12, 12, 2, 0, 9, 3, 2, 12, 12, 8]
+  }
+}

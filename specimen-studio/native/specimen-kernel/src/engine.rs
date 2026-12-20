@@ -10,8 +10,11 @@ use crate::{
 use resources::ResourceIndex;
 use serde_json::{Value, json};
 use std::{
-    collections::{BTreeMap, BTreeSet},
-    sync::atomic::{AtomicBool, Ordering},
+    collections::{BTreeMap, BTreeSet, VecDeque},
+    sync::{
+        OnceLock,
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+    },
 };
 pub fn rows<'a>(v: &'a Value, key: &str) -> &'a [Value] {
     v[key].as_array().map_or(&[], Vec::as_slice)
@@ -515,13 +518,15 @@ pub fn cycle_with_visual(
     let settings = state["settings"].clone();
     let mut rng = Rng(number(&settings, "seed", 104729.) as u64);
     let mut trace = Vec::new();
-    let mut step = |phase: &str, detail: String, count: usize, resource_visits: Option<usize>| {
+    let mut step = |phase: &str, detail: String, count: usize, live: Option<Value>| {
         let mut value = json!({"id":host.env.uid(),"phase":phase,"detail":detail,"count":count});
         trace.push(value.clone());
-        // Resource probes describe this execution only. Keep the stored v1
+        // Live counters describe this execution only. Keep the stored v1
         // trace and its deterministic identifier sequence unchanged.
-        if let Some(visits) = resource_visits {
-            value["resourceCandidates"] = json!(visits);
+        if let Some(Value::Object(fields)) = live {
+            for (key, field) in fields {
+                value[key] = field;
+            }
         }
         progress(value);
     };
@@ -608,11 +613,18 @@ pub fn cycle_with_visual(
             }
         }
     }
+    // Count actual text score calls at the candidate comparison boundary.
+    // Supplied visual scores do not execute the text scorer.
+    let text_scores = AtomicUsize::new(0);
+    let supplied_scores = AtomicUsize::new(0);
     let compare_entry = |entry: &Value, input: &str| -> language::Score {
-        visual_scores
-            .and_then(|scores| scores.get(text(entry, "id")))
-            .cloned()
-            .unwrap_or_else(|| language::score(text(entry, "pattern"), input))
+        if let Some(score) = visual_scores.and_then(|scores| scores.get(text(entry, "id"))) {
+            supplied_scores.fetch_add(1, Ordering::Relaxed);
+            score.clone()
+        } else {
+            text_scores.fetch_add(1, Ordering::Relaxed);
+            language::score(text(entry, "pattern"), input)
+        }
     };
     step(
         "Retrieve",
@@ -624,11 +636,17 @@ pub fn cycle_with_visual(
         None,
     );
     let candidate_count = jobs.len();
+    // Search can visit different candidate indices concurrently. A score
+    // belongs to one entry, input variant and origin in this cycle only.
+    let mut scores: Vec<_> = (0..candidate_count).map(|_| OnceLock::new()).collect();
     let eligible = host.search.find_all(
         jobs.len(),
         &|index| {
             let job = &jobs[index];
-            compare_entry(&rows(&nodes[job.0], "entries")[job.1], &job.2).confidence
+            let score = scores[index].get_or_init(|| {
+                compare_entry(&rows(&nodes[job.0], "entries")[job.1], &job.2)
+            });
+            score.confidence
                 + 2.0
                 + number(&settings, "jitter", 1.5)
                 >= number(&settings, "voteThreshold", 62.0)
@@ -643,10 +661,14 @@ pub fn cycle_with_visual(
             )
         },
     )?;
-    jobs = eligible
+    let search_scores = text_scores.load(Ordering::Relaxed);
+    let initial_survivors = eligible.len();
+    let mut queue: VecDeque<_> = eligible
         .into_iter()
-        .map(|index| jobs[index].clone())
+        .map(|index| (std::mem::take(&mut jobs[index]), scores[index].take()))
         .collect();
+    drop(jobs);
+    drop(scores);
     step(
         "Index Rafts",
         format!("{candidate_count} candidates covered by disjoint worker partitions"),
@@ -654,12 +676,10 @@ pub fn cycle_with_visual(
         None,
     );
     let mut votes = Vec::new();
-    let mut i = 0;
     let mut scan_count = 0;
-    while i < jobs.len() {
+    let mut negation_skips = 0;
+    while let Some(((ni, ei, input, origin, negated, group, depth), cached)) = queue.pop_front() {
         cancelled(cancel)?;
-        let (ni, ei, input, origin, negated, group, depth) = jobs[i].clone();
-        i += 1;
         scan_count += 1;
         let node = &nodes[ni];
         let entry = &rows(node, "entries")[ei];
@@ -669,9 +689,10 @@ pub fn cycle_with_visual(
                 .first()
                 .is_some_and(|c| c.negated)
         {
+            negation_skips += 1;
             continue;
         }
-        let mut evidence = compare_entry(entry, &input);
+        let mut evidence = cached.unwrap_or_else(|| compare_entry(entry, &input));
         let base = evidence.confidence;
         let strength = number(node, "strength", 5.);
         let threshold = number(&settings, "voteThreshold", 62.);
@@ -722,14 +743,18 @@ pub fn cycle_with_visual(
                 if let Some(ti) = nodes.iter().position(|n| text(n, "ref") == target) {
                     for (te, _) in rows(&nodes[ti], "entries").iter().enumerate() {
                         if seen.insert((ti, te, binding.remainder.clone(), origin)) {
-                            jobs.push((
-                                ti,
-                                te,
-                                binding.remainder.clone(),
-                                origin,
-                                negated,
-                                text(attach, "id").into(),
-                                depth + 1,
+                            // An attachment supplies a new input. It has no search score.
+                            queue.push_back((
+                                (
+                                    ti,
+                                    te,
+                                    binding.remainder.clone(),
+                                    origin,
+                                    negated,
+                                    text(attach, "id").into(),
+                                    depth + 1,
+                                ),
+                                None,
                             ));
                         }
                     }
@@ -737,11 +762,26 @@ pub fn cycle_with_visual(
             }
         }
     }
+    let voting_scores = text_scores.load(Ordering::Relaxed) - search_scores;
+    let supplied = supplied_scores.load(Ordering::Relaxed);
+    let attached = scan_count - initial_survivors;
     step(
         "Deep scan",
+        // Legacy v1 count and detail are saved verbatim for replay compatibility.
+        // The UI relabels these as voting jobs when reopening historical traces.
         format!("{scan_count} independent comparisons; no search truncation"),
         scan_count,
-        None,
+        Some(json!({
+            "detail": format!("Voting jobs visited {scan_count} · attached {attached} · negation skips {negation_skips}. Text score calls in search {search_scores} · in voting {voting_scores}. Supplied visual scores {supplied}."),
+            "scoringV1": {
+                "searchText": search_scores,
+                "votingText": voting_scores,
+                "suppliedVisual": supplied,
+                "survivors": initial_survivors,
+                "attachedJobs": attached,
+                "negationSkips": negation_skips,
+            }
+        })),
     );
     let mut groups: BTreeMap<String, Vec<Value>> = BTreeMap::new();
     for v in votes {
@@ -864,7 +904,7 @@ pub fn cycle_with_visual(
         "Compose",
         "Completed actions with explicit contributor lineage".into(),
         segments.len(),
-        Some(resources_index.visits),
+        Some(json!({"resourceCandidates":resources_index.visits})),
     );
     if intensity > 0.85 {
         intensity *= 0.5;

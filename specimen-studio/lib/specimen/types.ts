@@ -52,6 +52,15 @@ export interface Resource {
 export interface TraceStep {
   /** Live Compose only. Excludes construction of the snapshot index. */
   resourceCandidates?: number;
+  /** Live Deep scan only. Its separate count is voting jobs visited. */
+  scoringV1?: {
+    searchText: number;
+    votingText: number;
+    suppliedVisual: number;
+    survivors: number;
+    attachedJobs: number;
+    negationSkips: number;
+  };
   id: string;
   phase: string;
   detail: string;

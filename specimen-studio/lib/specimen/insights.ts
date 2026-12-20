@@ -16,6 +16,20 @@ export interface PhaseView {
 
 type RaftStep = TraceStep & { covered?: number; total?: number };
 
+/** Preserve the v1 recording. Its job count cannot recover past score calls. */
+export function traceDetail(step: TraceStep): string {
+  if (
+    step.phase === 'Deep scan' &&
+    !step.scoringV1 &&
+    typeof step.count === 'number' &&
+    step.detail ===
+      `${step.count} independent comparisons; no search truncation`
+  ) {
+    return `Voting jobs visited ${step.count}. This saved trace omits score counts.`;
+  }
+  return step.detail;
+}
+
 /** One row per phase; repeated Index Rafts checkpoints fold into coverage. */
 export function phaseTimeline(
   steps: TraceStep[],
@@ -31,12 +45,12 @@ export function phaseTimeline(
         last.checkpoints += 1;
       }
       if (step.count !== undefined) last.count = step.count;
-      last.detail = step.detail || last.detail;
+      last.detail = traceDetail(step) || last.detail;
       continue;
     }
     out.push({
       phase: step.phase,
-      detail: step.detail,
+      detail: traceDetail(step),
       count: step.count,
       coverage: step.total ? (step.covered ?? 0) / step.total : undefined,
       checkpoints: step.total ? 1 : 0,

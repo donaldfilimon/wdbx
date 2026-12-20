@@ -1,0 +1,82 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "exact",
+      "patterns": ["shore report"],
+      "input": "shore report",
+      "size": 0,
+      "expected": [1, 1, 0, 0, 1, 0, 0, 1, 0, 1]
+    },
+    {
+      "name": "side",
+      "patterns": ["shore report"],
+      "input": "shore report",
+      "size": 4,
+      "expected": [1, 1, 0, 0, 1, 0, 0, 1, 6, 1]
+    },
+    {
+      "name": "side-large",
+      "patterns": ["shore report"],
+      "input": "shore report",
+      "size": 1024,
+      "expected": [1, 1, 0, 0, 1, 0, 0, 1, 6, 1]
+    },
+    {
+      "name": "missing",
+      "patterns": ["shore report"],
+      "input": "weather buoy",
+      "expected": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    },
+    {
+      "name": "prefilter",
+      "patterns": ["station 9"],
+      "input": "station 10",
+      "threshold": 100,
+      "expected": [1, 1, 0, 0, 0, 0, 0, 0, 0, 0]
+    },
+    {
+      "name": "mixed",
+      "patterns": ["station 9", "station 10", "station 11"],
+      "input": "station 10",
+      "threshold": 100,
+      "expected": [3, 3, 0, 0, 1, 0, 0, 1, 0, 1]
+    },
+    {
+      "name": "threshold",
+      "patterns": [
+        "coastal station reads early morning wind from eastern buoy 14"
+      ],
+      "input": "coastal station reads early morning wind from eastern buoy 15",
+      "threshold": 65,
+      "expected": [1, 1, 0, 0, 1, 0, 0, 1, 0, 0]
+    },
+    {
+      "name": "negated",
+      "patterns": ["&text"],
+      "input": "not shore report",
+      "expected": [1, 1, 0, 0, 1, 0, 1, 1, 0, 0]
+    },
+    {
+      "name": "attached",
+      "patterns": ["route &text", "shore report"],
+      "input": "route shore report",
+      "link": true,
+      "expected": [1, 1, 1, 0, 1, 1, 0, 2, 0, 2]
+    },
+    {
+      "name": "attached-miss",
+      "patterns": ["route &text", "absent"],
+      "input": "route shore report",
+      "link": true,
+      "expected": [1, 1, 1, 0, 1, 1, 0, 2, 0, 1]
+    },
+    {
+      "name": "attached-negated",
+      "patterns": ["not &text", "shore report"],
+      "input": "not shore report",
+      "link": true,
+      "expected": [1, 1, 0, 0, 1, 1, 1, 2, 0, 1]
+    }
+  ]
+}

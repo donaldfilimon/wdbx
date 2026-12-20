@@ -66,6 +66,9 @@ try {
   await expect(page.locator('.trace-outcome')).toContainText(
     'Completed: What is 2 + 2?',
   );
+  const scan = page.locator('.trace-step').filter({ hasText: 'Deep scan' });
+  await expect(scan).toContainText('Voting jobs visited');
+  await expect(scan).toContainText('Text score calls in search');
   await page.getByRole('button', { name: 'Network', exact: true }).click();
   await page
     .getByRole('button', { name: 'Zoom in topology', exact: true })
@@ -211,6 +214,10 @@ try {
   await expect(page.locator('.answer-text')).toHaveText(
     'Teal, like this studio.',
   );
+  await page.getByRole('button', { name: 'Cycle trace', exact: true }).click();
+  await expect(scan).toContainText('This saved trace omits score counts.');
+  await expect(scan).not.toContainText('independent comparisons');
+  await page.getByRole('button', { name: 'Network', exact: true }).click();
   await page.locator('a[href="?view=settings"]').click();
   await expect(page.getByLabel('Vote threshold', { exact: true })).toHaveValue(
     '70',

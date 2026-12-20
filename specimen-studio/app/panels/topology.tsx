@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { traceDetail } from '@/lib/specimen/insights';
 import {
   Activity,
   Boxes,
@@ -355,7 +356,7 @@ export function Trace({
             <span>{String(i + 1).padStart(2, '0')}</span>
             <div>
               <strong>{step.phase}</strong>
-              <p>{step.detail}</p>
+              <p>{traceDetail(step)}</p>
             </div>
             <Check size={16} />
           </div>
