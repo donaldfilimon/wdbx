@@ -512,9 +512,10 @@ pub fn feedback(
             continue;
         };
         if rng.sample() < 0.5 {
-            let next = (number(node, "strength", 0.) + if right { 1. } else { -1. }).clamp(0., max);
+            let strength = number(node, "strength", 0.);
+            let next = (strength + if right { 1. } else { -1. }).clamp(0., max);
             node["strength"] = json!(next);
-            changed += 1;
+            changed += usize::from(next != strength);
         }
     }
     s["settings"]["seed"] = json!((rng.0 % u32::MAX as u64).max(1));
