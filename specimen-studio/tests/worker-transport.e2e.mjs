@@ -2,6 +2,7 @@
 // disposable profile under the supplied scratch directory is ever opened.
 import { driveIdle } from './idle-driver';
 import fixture from '../conformance/trace-idle-v1.json';
+import support from '../conformance/support-context-v1.json';
 import { chromium } from '@playwright/test';
 import assert from 'node:assert/strict';
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
@@ -165,6 +166,26 @@ try {
   assert.deepEqual(dispatched.observations.s18, fixture.S18.expected);
   assert.deepEqual(dispatched.observations.s37, fixture.S37.expected);
   assert.deepEqual(dispatched.observations.schedule, fixture.S37.schedule);
+  for (const enabled of [false, true]) {
+    const result = await replay(enabled, (page) =>
+      page.evaluate(async () => {
+        const probe = await import('/probe.js');
+        const observations = await probe.supportCases();
+        return { ...probe.traffic(), observations };
+      }),
+    );
+    assert.equal(result.starts, enabled ? 1 : 0);
+    assert.deepEqual(
+      result.jobs,
+      enabled ? Array(support.cases.length).fill('cycle') : [],
+    );
+    assert.deepEqual(result.observations, support.expected);
+    console.log(
+      enabled ? 'worker' : 'inline',
+      'support-context-v1',
+      JSON.stringify(result.observations),
+    );
+  }
   assert.deepEqual(unexpected, []);
   console.log('worker-transport-v1 inline', JSON.stringify(inline));
   console.log('worker-transport-v1 worker', JSON.stringify(dispatched));

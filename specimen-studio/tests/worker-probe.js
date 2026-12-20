@@ -1,6 +1,7 @@
 import boundary from '../conformance/node-boundary.json';
 import fixture from '../conformance/trace-idle-v1.json';
 import starter from '../conformance/starter.json';
+export { supportCases } from './support-context';
 import {
   addEntry,
   addNode,

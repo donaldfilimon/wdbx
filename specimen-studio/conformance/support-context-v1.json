@@ -1,0 +1,118 @@
+{
+  "version": 1,
+  "sensor": { "name": "Sensor", "pattern": "shore report" },
+  "peer": {
+    "name": "Peer",
+    "pattern": "report shore",
+    "action": "&memory(orchard)"
+  },
+  "actions": {
+    "pair": "&memory(&current_input) / &memory(light house)",
+    "lookup": "&LookUp(dictionary,orchard)",
+    "wrongScope": "&LookUp(thesaurus,orchard)",
+    "recall": "&memory(light house) / &recall(&current_input)"
+  },
+  "dictionary": {
+    "a": { "text": "shore report", "value": "calm" },
+    "v": { "text": "light house", "value": "lamp" },
+    "d": { "text": "report shore", "value": "reverse" },
+    "w": { "text": "orchard", "value": "fruit" }
+  },
+  "cases": [
+    { "id": "linked", "action": "pair", "order": "davw" },
+    { "id": "unlinked", "action": "pair", "order": "davw", "unlink": true },
+    { "id": "reordered", "action": "pair", "order": "wvad" },
+    {
+      "id": "reverse",
+      "action": "pair",
+      "order": "davw",
+      "input": "report shore"
+    },
+    { "id": "same-address", "action": "pair", "order": "davw", "peer": true },
+    { "id": "no-activator-key", "action": "pair", "order": "dvw" },
+    { "id": "no-vote-key", "action": "pair", "order": "daw" },
+    { "id": "neither-key", "action": "pair", "order": "dw" },
+    { "id": "exact", "action": "lookup", "order": "davw" },
+    { "id": "structural", "action": "lookup", "order": "davw", "unlink": true },
+    { "id": "wrong-subsystem", "action": "wrongScope", "order": "davw" },
+    { "id": "broad", "action": "recall", "order": "davw" },
+    {
+      "id": "broad-unlinked",
+      "action": "recall",
+      "order": "davw",
+      "unlink": true
+    },
+    {
+      "id": "inhibited",
+      "action": "pair",
+      "order": "davw",
+      "input": "not shore report"
+    }
+  ],
+  "expected": [
+    ["linked", "complete", 8, [["Sensor", "vaw", "calm / lamp"]]],
+    ["unlinked", "complete", 6, [["Sensor", "va", "calm / lamp"]]],
+    ["reordered", "complete", 8, [["Sensor", "vwa", "calm / lamp"]]],
+    ["reverse", "complete", 8, [["Sensor", "vdw", "reverse / lamp"]]],
+    [
+      "same-address",
+      "complete",
+      14,
+      [
+        ["Peer", "wa", "fruit"],
+        ["Sensor", "vaw", "calm / lamp"]
+      ]
+    ],
+    [
+      "no-activator-key",
+      "complete",
+      6,
+      [["Sensor", "vw", "No matching supporting resource. / lamp"]]
+    ],
+    [
+      "no-vote-key",
+      "complete",
+      6,
+      [["Sensor", "aw", "calm / No matching supporting resource."]]
+    ],
+    [
+      "neither-key",
+      "complete",
+      4,
+      [
+        [
+          "Sensor",
+          "w",
+          "No matching supporting resource. / No matching supporting resource."
+        ]
+      ]
+    ],
+    ["exact", "complete", 6, [["Sensor", "wa", "fruit"]]],
+    ["structural", "complete", 6, [["Sensor", "wa", "fruit"]]],
+    [
+      "wrong-subsystem",
+      "complete",
+      6,
+      [["Sensor", "wa", "No matching supporting resource."]]
+    ],
+    [
+      "broad",
+      "complete",
+      8,
+      [
+        [
+          "Sensor",
+          "vaw",
+          "lamp / light house: lamp\n\nshore report: calm\n\norchard: fruit"
+        ]
+      ]
+    ],
+    [
+      "broad-unlinked",
+      "complete",
+      6,
+      [["Sensor", "va", "lamp / light house: lamp\n\nshore report: calm"]]
+    ],
+    ["inhibited", "inhibited", 0, []]
+  ]
+}
