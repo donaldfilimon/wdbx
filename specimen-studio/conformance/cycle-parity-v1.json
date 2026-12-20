@@ -1,0 +1,157 @@
+{
+  "version": 1,
+  "clock": 1767225600000,
+  "S16": {
+    "input": "shore report",
+    "sensor": {
+      "ref": "sensor",
+      "type": "pattern",
+      "name": "Sensor",
+      "jitter": true,
+      "patternId": "text-v2:low:e6e841e0ba8b39e92920dcdf",
+      "strength": 5,
+      "tone": "neutral",
+      "entries": [
+        {
+          "id": "report",
+          "pattern": "shore report",
+          "alternatives": [
+            {
+              "id": "slot",
+              "action": "&memory(light house) / &recall(&current_input)",
+              "inhibition": "",
+              "weight": 1,
+              "remixed": false
+            }
+          ]
+        }
+      ]
+    },
+    "resources": {
+      "a": {
+        "ref": "a",
+        "text": "shore report",
+        "patternId": "text-v2:low:e6e841e0ba8b39e92920dcdf",
+        "value": "calm waves",
+        "subsystem": "dictionary",
+        "resourceId": "",
+        "valence": 0,
+        "intensity": 0
+      },
+      "v": {
+        "ref": "v",
+        "text": "light house",
+        "patternId": "text-v2:low:98e0e02a4ebbeede628d72ff",
+        "value": "lamp lit",
+        "subsystem": "dictionary",
+        "resourceId": "",
+        "valence": 0,
+        "intensity": 0
+      },
+      "d": {
+        "ref": "d",
+        "text": "report shore",
+        "patternId": "text-v2:low:e6e841e0ba8b39e92920dcdf",
+        "value": "unrelated",
+        "subsystem": "dictionary",
+        "resourceId": "",
+        "valence": 0,
+        "intensity": 0
+      }
+    },
+    "orders": ["dav", "vad", "da", "vd", "d"],
+    "expected": [
+      [
+        "dav",
+        ["v", "a"],
+        "lamp lit / light house: lamp lit\n\nshore report: calm waves",
+        ["sensor"]
+      ],
+      [
+        "vad",
+        ["v", "a"],
+        "lamp lit / light house: lamp lit\n\nshore report: calm waves",
+        ["sensor"]
+      ],
+      [
+        "da",
+        ["a"],
+        "No matching supporting resource. / shore report: calm waves",
+        ["sensor"]
+      ],
+      ["vd", ["v"], "lamp lit / light house: lamp lit", ["sensor"]],
+      [
+        "d",
+        [],
+        "No matching supporting resource. / No relevant stored memory.",
+        ["sensor"]
+      ]
+    ]
+  },
+  "S28": {
+    "input": "barnacle; coastal station reads early morning wind from eastern buoy 15",
+    "nodes": [
+      {
+        "ref": "sensor",
+        "type": "pattern",
+        "name": "Sensor",
+        "jitter": true,
+        "patternId": "text-v2:medium:ac05e08809634e78a2d298db",
+        "strength": 10,
+        "tone": "neutral",
+        "entries": [
+          {
+            "id": "report",
+            "pattern": "coastal station reads early morning wind from eastern buoy 14",
+            "alternatives": [
+              {
+                "id": "slot",
+                "action": "weather",
+                "inhibition": "",
+                "weight": 1,
+                "remixed": false
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "ref": "peer",
+        "type": "pattern",
+        "name": "Peer",
+        "jitter": true,
+        "patternId": "text-v2:low:4ec58e6ea7acf1aca80f17d0",
+        "strength": 5,
+        "tone": "neutral",
+        "entries": [
+          {
+            "id": "other",
+            "pattern": "barnacle",
+            "alternatives": [
+              {
+                "id": "other-slot",
+                "action": "shore",
+                "inhibition": "",
+                "weight": 1,
+                "remixed": false
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "link": { "id": "link", "from": "sensor", "to": "peer", "affinity": 0.5 },
+    "trials": [
+      [true, 1],
+      [true, 42],
+      [false, 1],
+      [false, 42]
+    ],
+    "expected": [
+      [true, 1, 9, true, "Invalid"],
+      [true, 42, 10, false, "Invalid"],
+      [false, 1, 9, true, "Invalid"],
+      [false, 42, 10, false, "Invalid"]
+    ]
+  }
+}
