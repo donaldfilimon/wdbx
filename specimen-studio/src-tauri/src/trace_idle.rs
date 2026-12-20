@@ -170,11 +170,11 @@ fn idle_schedule() -> Value {
     serde_json::from_slice(&output.stdout).unwrap()
 }
 
-fn assert_idle_refusals(app: &Arc<AppState>) {
+fn assert_idle_refusals(app: &Arc<AppState>, mode: &str) {
     let before = command(app, json!({"op":"snapshot"})).unwrap().0;
     let request = |id, revision| {
         json!({
-            "op":"maintenance", "jobId":id, "revision":revision, "mode":"phagy"
+            "op":"maintenance", "jobId":id, "revision":revision, "mode":mode
         })
     };
     let held = app
@@ -207,7 +207,7 @@ fn s37_idle_schedule_drives_durable_native_commands() {
     state["settings"]["maintenance"] = json!(true);
     let profile = Profile::new();
     let mut app = install(&profile, &state);
-    assert_idle_refusals(&app);
+    assert_idle_refusals(&app, "phagy");
     let mut observations = Vec::new();
     for (index, event) in schedule.as_array().unwrap().iter().enumerate() {
         let mode = &event[1];
@@ -251,4 +251,68 @@ fn s37_idle_schedule_drives_durable_native_commands() {
     }
     assert_eq!(json!(observations), case["expected"]);
     println!("trace-idle-v1 S37 {}", json!([schedule, observations]));
+}
+
+#[test]
+fn s37_seeded_tag_sequence_reopens_after_every_tick() {
+    let controls: Value =
+        serde_json::from_str(include_str!("../../conformance/idle-sample-v1.json")).unwrap();
+    assert_eq!(controls["version"], 1);
+    let pair = fixture("S37");
+    let schedule = idle_schedule();
+    assert_eq!(schedule, pair["schedule"]);
+    let mut state: Value =
+        serde_json::from_str(include_str!("../../conformance/starter.json")).unwrap();
+    state["settings"]["seed"] = controls["seed"].clone();
+    state["settings"]["maintenance"] = json!(true);
+    state["settings"]["idleMin"] = pair["min"].clone();
+    state["settings"]["idleMax"] = pair["max"].clone();
+    state["resources"] = json!([]);
+    let nodes = state["nodes"].as_array_mut().unwrap();
+    nodes.insert(0, pair["nodes"][0].clone());
+    nodes.insert(8, pair["nodes"][1].clone());
+    assert_eq!(nodes.len(), 10);
+    let profile = Profile::new();
+    let mut app = install(&profile, &state);
+    assert_idle_refusals(&app, "mutation");
+    let mut seen = vec![];
+    let events = schedule.as_array().unwrap();
+    for (i, event) in events.iter().chain(events).enumerate() {
+        let mode = &event[1];
+        let (result, _) = command(
+            &app,
+            json!({"op":"maintenance","mode":mode,"revision":i+1,"jobId":format!("seeded-{i}")}),
+        )
+        .unwrap();
+        assert!(app.scheduler.active().is_empty());
+        let expected = &result["snapshot"];
+        assert_eq!(expected["revision"], i + 2);
+        drop(app);
+        app = profile.open();
+        let (reopened, _) = command(&app, json!({"op":"snapshot"})).unwrap();
+        assert_eq!(&reopened, expected);
+        let next = &reopened["specimen"];
+        if mode == "phagy" {
+            assert_eq!(next["nodes"], state["nodes"]);
+            assert_eq!(next["settings"]["seed"], state["settings"]["seed"]);
+        } else {
+            let lineage = engine::rows(next, "mutations");
+            let remixed = engine::rows(&next["nodes"][0]["entries"][0], "alternatives")
+                .iter()
+                .find(|a| a["remixed"] == true)
+                .map(|a| &a["action"]);
+            if let Some(m) = lineage.first() {
+                assert_eq!(m["recipient"], "w");
+                assert_eq!(m["donor"], "d");
+                assert_eq!(m["slot"], "w0");
+            }
+            seen.push(json!([next["settings"]["seed"], lineage.len(), remixed]));
+        }
+        if !engine::rows(&state, "mutations").is_empty() {
+            assert_eq!(next["mutations"], state["mutations"]);
+        }
+        state = next.clone();
+    }
+    println!("s37-replay-v1 {}", json!(seen));
+    assert_eq!(json!(seen), controls["expected"]);
 }

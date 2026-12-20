@@ -1054,6 +1054,19 @@ pub fn review(
     );
     Ok(s)
 }
+fn mutation_sample(count: usize, rng: &mut Rng, cancel: &AtomicBool) -> Result<Vec<usize>> {
+    let mut sampled = (0..count).collect::<Vec<_>>();
+    for i in (1..sampled.len()).rev() {
+        if i % 256 == 0 {
+            cancelled(cancel)?;
+        }
+        let j = (rng.sample() * (i + 1) as f64) as usize;
+        sampled.swap(i, j);
+    }
+    sampled.truncate(8);
+    Ok(sampled)
+}
+
 pub fn maintain(host: &Host<'_>, source: &Value, mode: &str, cancel: &AtomicBool) -> Result<Value> {
     let mut s = source.clone();
     cancelled(cancel)?;
@@ -1080,13 +1093,9 @@ pub fn maintain(host: &Host<'_>, source: &Value, mode: &str, cancel: &AtomicBool
     validate(source)?;
     let mut rng = Rng(number(&s["settings"], "seed", 104729.) as u64);
     let nodes = rows(&s, "nodes").to_vec();
-    let mut sampled = (0..nodes.len()).collect::<Vec<_>>();
-    for i in (1..sampled.len()).rev() {
-        let j = (rng.sample() * (i + 1) as f64) as usize;
-        sampled.swap(i, j);
-    }
-    sampled.truncate(8);
-    for &wi in &sampled {
+    let sampled = mutation_sample(nodes.len(), &mut rng, cancel)?;
+    let mut remixed = false;
+    'scan: for &wi in &sampled {
         for &di in &sampled {
             cancelled(cancel)?;
             let w = &nodes[wi];
@@ -1183,28 +1192,38 @@ pub fn maintain(host: &Host<'_>, source: &Value, mode: &str, cancel: &AtomicBool
                             "originalPattern":e["pattern"],"originalAction":a["action"],
                             "mapping":mapping,"retiredSlots":aligned.retired,"equivalenceVersion":"v1","createdAt":host.env.now_rfc3339()
                         }));
-                        cancelled(cancel)?;
-                        validate(&s)?;
-                        append_event(
-                            host.env,
-                            &mut s,
-                            "mutation",
-                            "Markov remix committed",
-                            "Pattern and vote comparisons passed; lifetime slot marker and original-pair inhibition committed atomically.",
-                        );
-                        return Ok(s);
+                        remixed = true;
+                        break 'scan;
                     }
                 }
             }
         }
     }
-    append_event(
-        host.env,
-        &mut s,
-        "maintenance",
-        "Mutation scan completed",
-        "No valid mutation; no alternative pools were shortened.",
-    );
+    cancelled(cancel)?;
+    // The same bounded seed convention as cycles and feedback. Advance the
+    // returned snapshot even on a miss, otherwise a later tag can never
+    // sample eligible nodes outside the first eight. PHAGY draws nothing.
+    if nodes.len() > 1 {
+        s["settings"]["seed"] = json!((rng.0 % u32::MAX as u64).max(1));
+    }
+    if remixed {
+        validate(&s)?;
+        append_event(
+            host.env,
+            &mut s,
+            "mutation",
+            "Markov remix committed",
+            "Pattern and vote comparisons passed; lifetime slot marker and original-pair inhibition committed atomically.",
+        );
+    } else {
+        append_event(
+            host.env,
+            &mut s,
+            "maintenance",
+            "Mutation scan completed",
+            "No valid mutation; no alternative pools were shortened.",
+        );
+    }
     Ok(s)
 }
 #[cfg(test)]
@@ -1215,6 +1234,72 @@ mod host_tests {
     fn starter() -> Value {
         serde_json::from_str(include_str!("../../../conformance/starter.json")).unwrap()
     }
+    #[test]
+    fn s37_groups_follow_the_committed_seed_and_keep_the_eight_node_bound() {
+        let case: Value =
+            serde_json::from_str(include_str!("../../../conformance/idle-sample-v1.json")).unwrap();
+        let fixture: Value =
+            serde_json::from_str(include_str!("../../../conformance/trace-idle-v1.json")).unwrap();
+        let mut state = starter();
+        state["resources"] = json!([]);
+        state["settings"]["seed"] = case["seed"].clone();
+        let nodes = state["nodes"].as_array_mut().unwrap();
+        nodes.insert(0, fixture["S37"]["nodes"][0].clone());
+        nodes.insert(8, fixture["S37"]["nodes"][1].clone());
+        assert_eq!(nodes.len(), 10);
+        let host = FixedHost::default();
+        let mut observed = vec![];
+        for _ in rows(&case, "samples") {
+            let seed = state["settings"]["seed"].as_u64().unwrap();
+            let sample = mutation_sample(
+                rows(&state, "nodes").len(),
+                &mut Rng(seed),
+                &AtomicBool::new(false),
+            )
+            .unwrap();
+            observed.push(sample);
+            state = maintain(&host.host(), &state, "mutation", &AtomicBool::new(false)).unwrap();
+        }
+        println!("s37-samples {}", json!(observed));
+        assert_eq!(json!(observed), case["samples"]);
+        for count in [0, 1, 7, 8, 9, 10, 100] {
+            for seed in [1, 104729, u64::from(u32::MAX)] {
+                let sample =
+                    mutation_sample(count, &mut Rng(seed), &AtomicBool::new(false)).unwrap();
+                assert_eq!(sample.len(), count.min(8));
+                assert_eq!(sample.iter().collect::<BTreeSet<_>>().len(), sample.len());
+                assert!(sample.iter().all(|i| *i < count));
+            }
+        }
+    }
+
+    #[test]
+    fn s37_no_draw_and_cancelled_scans_leave_the_input_seed_untouched() {
+        let host = FixedHost::default();
+        let mut state = starter();
+        state["settings"]["seed"] = json!(u32::MAX);
+        let original = state.clone();
+        let cancelled = AtomicBool::new(true);
+        assert_eq!(
+            maintain(&host.host(), &state, "mutation", &cancelled)
+                .unwrap_err()
+                .code,
+            "Cancelled"
+        );
+        assert_eq!(
+            mutation_sample(512, &mut Rng(104729), &cancelled)
+                .unwrap_err()
+                .code,
+            "Cancelled"
+        );
+        assert_eq!(state, original);
+        for count in [1, 0] {
+            state["nodes"].as_array_mut().unwrap().truncate(count);
+            let next = maintain(&host.host(), &state, "mutation", &AtomicBool::new(false)).unwrap();
+            assert_eq!(next["settings"], state["settings"]);
+        }
+    }
+
     fn run_once() -> String {
         let fixed = FixedHost::default();
         let (state, cycle) = cycle(

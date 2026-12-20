@@ -9,12 +9,13 @@ import { origin, routeOfflineStudio } from './offline-studio.mjs';
 import { storedWorkspace } from './stored-workspace.mjs';
 
 const {
-  values: { profile, screenshot, interrupt },
+  values: { profile, screenshot, interrupt, idle },
 } = parseArgs({
   options: {
     profile: { type: 'string' },
     screenshot: { type: 'string' },
     interrupt: { type: 'boolean' },
+    idle: { type: 'boolean' },
   },
 });
 assert(
@@ -36,7 +37,7 @@ const panel = (page, view) =>
     .click();
 const settings = (page) => page.locator('a[href="?view=settings"]').click();
 
-async function launch(name, phase, exercise) {
+async function launch(name, phase, exercise, prepare) {
   const context = await chromium.launchPersistentContext(join(root, name), {
     channel: 'chrome',
     headless: true,
@@ -54,6 +55,7 @@ async function launch(name, phase, exercise) {
     page.on('console', (msg) => {
       if (msg.type() === 'error') errors.push(msg.text().slice(0, 180));
     });
+    await prepare?.(page);
     await page.goto(origin);
     await expect(stored(page)).toBeVisible({ timeout: 15000 });
     const result = await exercise(page);
@@ -313,12 +315,21 @@ async function persistence() {
 }
 
 try {
-  const image = interrupt
-    ? await (
-        await import('./interrupted-import.mjs')
-      ).verifyInterruptedImport(launch, Boolean(screenshot))
-    : await persistence();
-  if (image) await writeFile(screenshot, image, { flag: 'wx' });
+  if (idle) {
+    assert(
+      !interrupt && !screenshot,
+      'Run --idle separately from the snapshot and interruption cases',
+    );
+    const { verifyIdleSampling } = await import('./idle-sample.mjs');
+    await verifyIdleSampling(launch);
+  } else {
+    const image = interrupt
+      ? await (
+          await import('./interrupted-import.mjs')
+        ).verifyInterruptedImport(launch, Boolean(screenshot))
+      : await persistence();
+    if (image) await writeFile(screenshot, image, { flag: 'wx' });
+  }
 } finally {
   await rm(root, { recursive: true, force: true });
 }
