@@ -876,15 +876,13 @@ pub fn cycle_with_visual(
         if ctx.visual.is_some() {
             visual = ctx.visual;
         }
-        let contributors = std::iter::once(text(node, "ref"))
-            .chain(
-                resources
-                    .iter()
-                    .filter_map(|r| r["nodeRef"].as_str())
-                    .filter(|r| nodes.iter().any(|n| text(n, "ref") == *r)),
-            )
-            .collect::<BTreeSet<_>>();
-        segments.push(json!({"id":host.env.uid(),"text":value,"contributors":contributors,"sourceVotes":[v["id"]],"transformations":ctx.transforms,"color":colors[segments.len()%6]}));
+        // Each segment here has one source vote. A resource's nodeRef names
+        // its origin. Preserve that relationship through the vote's resources.
+        segments.push(json!({
+            "id": host.env.uid(), "text": value,
+            "contributors": [v["nodeRef"]], "sourceVotes": [v["id"]],
+            "transformations": ctx.transforms, "color": colors[segments.len()%6],
+        }));
     }
     let status = if segments.is_empty() {
         if clauses.iter().all(|c| c.negated) {

@@ -3,6 +3,9 @@ use super::*;
 use std::process::{Command, Stdio};
 use tauri::ipc::InvokeResponseBody;
 
+#[path = "visual_support.rs"]
+mod visual_support;
+
 struct Profile(PathBuf);
 
 impl Profile {
