@@ -247,15 +247,29 @@ impl HnswIndex {
 
     /// Rebuild a graph from a recovered snapshot in ascending id order.
     pub fn from_snapshot(snapshot: &Snapshot) -> Result<Self, HnswError> {
+        Self::from_snapshot_eligible(snapshot, |_| true)
+    }
+
+    pub(crate) fn from_snapshot_eligible(
+        snapshot: &Snapshot,
+        eligible: impl Fn(u64) -> bool,
+    ) -> Result<Self, HnswError> {
         let dimensions = snapshot
             .vector_dimensions()
             .ok_or(HnswError::EmptySnapshot)?;
         let mut index = Self::new(dimensions)?;
         for (&id, values) in &snapshot.vectors {
+            if !eligible(id) {
+                continue;
+            }
             index.insert(id, values)?;
             index.commit_last_insert(id);
         }
         Ok(index)
+    }
+
+    pub(crate) fn validate_dimensions(&self, values: &[f32]) -> Result<(), HnswError> {
+        self.storage.validate(values)
     }
 
     /// Fixed vector dimensions.
@@ -284,7 +298,7 @@ impl HnswIndex {
 
     /// Insert an absolute WDBX vector id.
     pub fn insert(&mut self, id: u64, values: &[f32]) -> Result<(), HnswError> {
-        self.storage.validate(values)?;
+        self.validate_dimensions(values)?;
         if self.storage.contains(id) {
             return Err(HnswError::DuplicateId { id });
         }
@@ -352,7 +366,7 @@ impl HnswIndex {
 
     /// Search the graph and return its best approximate cosine matches.
     pub fn search(&self, query: &[f32], limit: usize) -> Result<Vec<SearchResult<'_>>, HnswError> {
-        self.storage.validate(query)?;
+        self.validate_dimensions(query)?;
         let Some(mut entry) = self.entry_node else {
             return Ok(Vec::new());
         };

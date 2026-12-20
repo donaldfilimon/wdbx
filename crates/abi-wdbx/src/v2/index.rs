@@ -37,8 +37,14 @@ pub struct V2VectorIndex {
 impl V2VectorIndex {
     /// Rebuild a deterministic graph from the preferred current vector versions.
     pub fn from_snapshot(snapshot: Arc<V2Snapshot>) -> Result<Self, HnswError> {
-        let ids: Vec<_> = snapshot.vector_ids().collect();
-        let Some(first) = ids.first().copied() else {
+        Self::from_snapshot_eligible(snapshot, |_| true)
+    }
+
+    pub(crate) fn from_snapshot_eligible(
+        snapshot: Arc<V2Snapshot>,
+        eligible: impl Fn(RecordId) -> bool,
+    ) -> Result<Self, HnswError> {
+        let Some(first) = snapshot.vector_ids().next() else {
             return Err(HnswError::EmptySnapshot);
         };
         let dimensions = snapshot
@@ -46,19 +52,26 @@ impl V2VectorIndex {
             .expect("vector_ids only returns present vectors")
             .len();
         let mut graph = HnswIndex::with_seed_and_limit(dimensions, 0, MAX_V2_VECTOR_DIMENSIONS)?;
-        for (index, id) in ids.iter().copied().enumerate() {
+        let mut slots = Vec::new();
+        for id in snapshot.vector_ids() {
             let values = snapshot
                 .preferred_vector(id)
                 .expect("vector_ids only returns present vectors");
-            let slot = u64::try_from(index + 1).map_err(|_| HnswError::CorruptGraph {
+            if !eligible(id) {
+                // Preserve mixed-width errors without inserting or scoring this vector.
+                graph.validate_dimensions(values)?;
+                continue;
+            }
+            let slot = u64::try_from(slots.len() + 1).map_err(|_| HnswError::CorruptGraph {
                 reason: "v2 dense slot space exceeds u64".into(),
             })?;
             graph.insert(slot, values)?;
             graph.commit_last_insert(slot);
+            slots.push(id);
         }
         Ok(Self {
             graph,
-            slots: ids,
+            slots,
             snapshot,
         })
     }

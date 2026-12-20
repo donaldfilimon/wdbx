@@ -198,6 +198,21 @@ impl VersionedSnapshot {
         query: &[f32],
         limit: usize,
     ) -> Result<Vec<VersionedSearchResult>, VersionedError> {
+        self.search_eligible(query, limit, |_| true)
+    }
+
+    /// Search only stable identities accepted by the caller's predicate.
+    ///
+    /// Eligibility is applied before graph insertion, scoring and the result
+    /// limit. The search remains approximate and validates the original vector
+    /// width even when no identities qualify. V2 uses the preferred version of
+    /// each accepted identity without resolving its concurrent versions.
+    pub fn search_eligible(
+        &self,
+        query: &[f32],
+        limit: usize,
+        eligible: impl Fn(RecordId) -> bool,
+    ) -> Result<Vec<VersionedSearchResult>, VersionedError> {
         match self {
             Self::Empty => {
                 validate_empty_query(query, crate::v2::MAX_V2_VECTOR_DIMENSIONS)?;
@@ -208,7 +223,9 @@ impl VersionedSnapshot {
                 Ok(Vec::new())
             }
             Self::V1(snapshot) => {
-                let index = HnswIndex::from_snapshot(snapshot)?;
+                let index = HnswIndex::from_snapshot_eligible(snapshot, |id| {
+                    eligible(RecordId::Legacy(id))
+                })?;
                 Ok(index
                     .search(query, limit)?
                     .into_iter()
@@ -226,15 +243,18 @@ impl VersionedSnapshot {
                 validate_empty_query(query, crate::v2::MAX_V2_VECTOR_DIMENSIONS)?;
                 Ok(Vec::new())
             }
-            Self::V2(snapshot) => Ok(V2VectorIndex::from_snapshot(Arc::clone(snapshot))?
-                .search(query, limit)?
-                .into_iter()
-                .map(|result| VersionedSearchResult {
-                    id: result.id,
-                    score: result.score,
-                    vector: VersionedVectorView::V2(result),
-                })
-                .collect()),
+            Self::V2(snapshot) => Ok(V2VectorIndex::from_snapshot_eligible(
+                Arc::clone(snapshot),
+                eligible,
+            )?
+            .search(query, limit)?
+            .into_iter()
+            .map(|result| VersionedSearchResult {
+                id: result.id,
+                score: result.score,
+                vector: VersionedVectorView::V2(result),
+            })
+            .collect()),
         }
     }
 }
@@ -434,7 +454,18 @@ impl VersionedStore {
         query: &[f32],
         limit: usize,
     ) -> Result<Vec<VersionedSearchResult>, VersionedError> {
-        VersionedSnapshot::V2(self.snapshot()).search(query, limit)
+        self.search_eligible(query, limit, |_| true)
+    }
+
+    /// Apply caller-supplied eligibility to the current immutable v2 snapshot.
+    /// See [`VersionedSnapshot::search_eligible`] for ranking and limit semantics.
+    pub fn search_eligible(
+        &self,
+        query: &[f32],
+        limit: usize,
+        eligible: impl Fn(RecordId) -> bool,
+    ) -> Result<Vec<VersionedSearchResult>, VersionedError> {
+        VersionedSnapshot::V2(self.snapshot()).search_eligible(query, limit, eligible)
     }
 
     /// Return every current vector version for an identity.
