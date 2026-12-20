@@ -19,6 +19,13 @@ applyTheme(document.documentElement, resolveTheme(safeStorage()));
 document.documentElement.classList.add('native-app');
 async function mount() {
   if (import.meta.env.VITE_NATIVE_E2E === '1') {
+    const stage = (window as Window & { __wdbxOfflineStage?: string })
+      .__wdbxOfflineStage;
+    if (stage) {
+      const { verifyDesktop } = await import('./offline-ipc');
+      await verifyDesktop(stage);
+      return;
+    }
     await import('@wdio/tauri-plugin');
     const { callNative } = await import('../lib/specimen/native');
     (

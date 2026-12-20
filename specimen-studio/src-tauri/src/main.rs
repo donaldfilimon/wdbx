@@ -18,6 +18,17 @@ struct AppState {
     models: Mutex<Models>,
     scheduler: Scheduler,
 }
+impl AppState {
+    fn open(root: &Path, resources: PathBuf) -> Result<Arc<Self>> {
+        let models = Models::new(root.join("models"), resources)?;
+        Ok(Arc::new(Self {
+            store: Mutex::new(Store::open(root)?),
+            models: Mutex::new(models),
+            scheduler: Scheduler::default(),
+        }))
+    }
+}
+
 fn value<'a>(r: &'a Value, key: &str) -> Result<&'a str> {
     r[key]
         .as_str()
@@ -509,7 +520,19 @@ fn install_native_menu(app: &tauri::App) -> tauri::Result<()> {
     });
     Ok(())
 }
+#[cfg(all(feature = "e2e", debug_assertions, target_os = "macos"))]
+mod offline_ipc;
+
 fn main() {
+    let context = tauri::generate_context!();
+    #[cfg(all(feature = "e2e", debug_assertions, target_os = "macos"))]
+    if option_env!("WDBX_OFFLINE_IPC") == Some("1") {
+        if let Err(error) = offline_ipc::run(context) {
+            eprintln!("Offline IPC check failed: {error}");
+            std::process::exit(2);
+        }
+        return;
+    }
     let builder = tauri::Builder::default().plugin(tauri_plugin_dialog::init());
     #[cfg(feature = "e2e")]
     let builder = builder
@@ -522,12 +545,7 @@ fn main() {
                 _ => app.path().app_data_dir()?,
             };
             let resources = app.path().resource_dir()?.join("binaries");
-            let models = Models::new(root.join("models"), resources)?;
-            let state = Arc::new(AppState {
-                store: Mutex::new(Store::open(&root)?),
-                models: Mutex::new(models),
-                scheduler: Scheduler::default(),
-            });
+            let state = AppState::open(&root, resources)?;
             let weak = Arc::downgrade(&state);
             std::thread::spawn(move || {
                 loop {
@@ -547,7 +565,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![native_call, cancel_job])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("WDBX desktop initialization failed")
         .run(|app, event| {
             if matches!(event, tauri::RunEvent::Exit) {

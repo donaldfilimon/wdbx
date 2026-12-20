@@ -76,6 +76,35 @@ desktop app-data directory for acceptance tests. `bun run test:browser` uses
 disposable browser contexts and includes the mobile and teaching-flow
 regressions; repeat with `STUDIO_THEME=light` for the light theme.
 
+### Check desktop communication without an open window
+
+On a Mac with the pinned Rust and WASM toolchains, cached dependencies and
+both desktop helpers already in place, run from `specimen-studio/` with
+Python 3.11 or newer. Choose an unused path on the local drive. Allow this
+check exclusive use of the generated desktop assets and debug target.
+
+```sh
+python3 -B scripts/verify-macos-ipc.py --profile "$PWD/work/desktop-ipc-01"
+```
+
+The driver builds a debug host with the Rust `e2e` feature and
+`VITE_NATIVE_E2E=1`. A separate bundle identifier, the usual content policy,
+an empty configured window list and an explicit temporary store are required.
+An intentionally mismatched store marker must fail before opening the store.
+The check creates a hidden, non-focusing private WebKit view. There is no
+WebDriver listener, model, external server, file picker or desktop menu.
+
+Four launches use the desktop TypeScript client, embedded WASM and ordinary
+Rust commands. A text answer uses the learned red pixel as supporting
+information. A subsequent image match votes for itself. Stale writes must
+fail, a separate profile must be blank and the first profile must reopen at
+revision six. The original vote links, feedback markers, complete snapshot
+and PNG bytes must survive cold starts. Duplicate feedback is rejected. The driver removes its temporary home, rebuilds the ordinary
+debug host and checks for test markers in the generated assets and executable.
+The new directory retains `ipc.json` and `production.json`. The latter covers
+the generated frontend and normal dependency graph. This check leaves the
+visible interface, system dialogs and release installation to separate tests.
+
 ### macOS helper and package minimum
 
 The Rust host can target macOS 12.0. Both pinned CPU helpers use the Accelerate

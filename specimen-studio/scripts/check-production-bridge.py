@@ -16,6 +16,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BRIDGE_MARKERS = (
     b"__wdbxTestCall",
+    b"__wdbxOfflineStage",
+    b"wdbx-ipc-check:",
     b"wdioTauri",
     b"__wdio_spy__",
     b"__wdio_original_tauri__",
