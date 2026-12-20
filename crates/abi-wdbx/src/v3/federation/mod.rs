@@ -160,7 +160,7 @@ mod tests;
 
 pub use bundle::{BUNDLE_PROFILE, BundleManifest, BundleSignature, DeletionEntry, ExportBundle};
 pub use error::FederationError;
-pub use exporter::FederationExporter;
+pub use exporter::{FederationExporter, RestorePoint};
 pub use grant::{BilateralTrust, EvidenceClass, ShareDirection, ShareGrant, TrustStore};
 pub use identity::{
     OrganizationId, PEER_ID_PREFIX, PeerDirectory, PeerId, PeerIdentity, PeerKey, PeerVerifyingKey,
@@ -168,6 +168,6 @@ pub use identity::{
 };
 pub use importer::{
     EquivocationConflict, FederationImporter, ForeignEvidenceRef, ForeignRecordState,
-    ImportOutcome, ImportReceipt,
+    ImportOutcome, ImportReceipt, ReconciledView, RecoveringImporter, RestoreError,
 };
 pub use record::{AncestryRef, ForeignRecord};

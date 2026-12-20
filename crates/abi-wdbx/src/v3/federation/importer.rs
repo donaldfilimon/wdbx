@@ -46,6 +46,9 @@ use crate::v3::federation::state::{ImportState, STATE_FILE};
 use ed25519_dalek::Signature;
 use std::path::{Path, PathBuf};
 
+mod recovery;
+pub use recovery::{ReconciledView, RecoveringImporter, RestoreError};
+
 /// The outcome of one import attempt.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ImportOutcome {
@@ -360,8 +363,8 @@ impl FederationImporter {
         })
     }
 
-    /// Verify a bundle and decide what it would admit.
-    fn verify(&mut self, bundle: &ExportBundle) -> Result<Verified, FederationError> {
+    /// Run the shared, read-only identity, trust and ancestry checks.
+    fn validate_bundle(&self, bundle: &ExportBundle) -> Result<[u8; 32], FederationError> {
         check_manifest(bundle)?;
         let signer = &bundle.signature.signer;
         let peer = self.peers.get(signer).ok_or(FederationError::UnknownPeer)?;
@@ -408,6 +411,12 @@ impl FederationImporter {
             return Err(FederationError::ResidencyMismatch);
         }
         self.check_ancestry(bundle)?;
+        Ok(digest)
+    }
+
+    /// Verify a bundle and decide what it would admit.
+    fn verify(&mut self, bundle: &ExportBundle) -> Result<Verified, FederationError> {
+        let digest = self.validate_bundle(bundle)?;
         match self.check_checkpoint(bundle, digest)? {
             CheckpointVerdict::Proceed => {}
             CheckpointVerdict::AlreadyImported => return Ok(Verified::AlreadyImported),

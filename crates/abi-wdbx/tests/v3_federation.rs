@@ -46,6 +46,8 @@ mod deletion;
 mod exchange;
 #[path = "v3_federation/reconciliation.rs"]
 mod reconciliation;
+#[path = "v3_federation/restore.rs"]
+mod restore;
 #[path = "v3_federation/trust.rs"]
 mod trust;
 

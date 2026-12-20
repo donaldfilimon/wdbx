@@ -205,6 +205,15 @@ impl ExportBindings {
         self.bindings.get(&checkpoint)
     }
 
+    /// The greatest checkpoint this host has bound for this exact scope.
+    pub(super) fn latest_for_scope(&self, scope: &str) -> Option<(u64, &ExportBinding)> {
+        self.bindings
+            .iter()
+            .rev()
+            .find(|(_, binding)| binding.scope == scope)
+            .map(|(&sequence, binding)| (sequence, binding))
+    }
+
     /// Bind one checkpoint to a bundle digest.
     pub(crate) fn bind(&mut self, checkpoint: u64, scope: &str, bundle_digest: [u8; 32]) {
         self.bindings.insert(

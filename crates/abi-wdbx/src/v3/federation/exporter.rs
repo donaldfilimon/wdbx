@@ -33,6 +33,17 @@ use crate::v3::federation::record::ForeignRecord;
 use crate::v3::federation::sidecar::prepare_directory;
 use std::path::{Path, PathBuf};
 
+/// An owner-supplied checkpoint for one destination and scope.
+///
+/// Only the live exporting host can supply this borrowed position. The host
+/// must select its current single-writer exporter independently of the backup.
+/// This capability has no wire representation and grants no import permission.
+pub struct RestorePoint<'a> {
+    pub(super) owner: &'a PeerIdentity,
+    pub(super) destination: &'a PeerIdentity,
+    pub(super) bundle: &'a ExportBundle,
+}
+
 /// One organization's exporting peer.
 pub struct FederationExporter {
     directory: PathBuf,
@@ -103,21 +114,42 @@ impl FederationExporter {
             .map(|binding| binding.bundle_digest)
     }
 
-    /// Build the bundle one peer may hand to another.
-    ///
-    /// The bundle is a pure function of its inputs: the same records, the
-    /// same scope, the same checkpoint, and the same deletion state produce
-    /// byte-identical bundles, and the exporter's own signature is
-    /// deterministic.
-    pub fn export_bundle(
-        &mut self,
+    /// Bind a recovery read to this owner's latest authorized export for
+    /// the bundle scope. A newer deletion requires a fresh bundle, even
+    /// before the owner has assigned its next checkpoint.
+    pub fn restore_point<'a>(
+        &'a self,
+        destination: &PeerId,
+        bundle: &'a ExportBundle,
+    ) -> Result<RestorePoint<'a>, FederationError> {
+        let (peer, scope) = self.authorize_export(destination, &bundle.records)?;
+        let (checkpoint, binding) = self
+            .bindings
+            .latest_for_scope(&scope)
+            .ok_or(FederationError::StaleCheckpoint)?;
+        if checkpoint != bundle.manifest.checkpoint {
+            return Err(FederationError::StaleCheckpoint);
+        }
+        if self.deletion_watermark() != bundle.manifest.deletion_watermark
+            || self.deletions.entries() != bundle.manifest.deletions
+        {
+            return Err(FederationError::StaleWatermark);
+        }
+        if binding.bundle_digest != bundle.digest() {
+            return Err(FederationError::DigestMismatch);
+        }
+        Ok(RestorePoint {
+            owner: &self.local,
+            destination: peer,
+            bundle,
+        })
+    }
+
+    fn authorize_export(
+        &self,
         destination: &PeerId,
         records: &[ForeignRecord],
-        checkpoint: u64,
-    ) -> Result<ExportBundle, FederationError> {
-        if records.is_empty() || checkpoint == 0 {
-            return Err(FederationError::InvalidInput);
-        }
+    ) -> Result<(&PeerIdentity, String), FederationError> {
         let peer = self
             .peers
             .get(destination)
@@ -160,6 +192,26 @@ impl FederationExporter {
         {
             return Err(FederationError::OriginMismatch);
         }
+
+        Ok((peer, scope))
+    }
+
+    /// Build the bundle one peer may hand to another.
+    ///
+    /// The bundle is a pure function of its inputs: the same records, the
+    /// same scope, the same checkpoint, and the same deletion state produce
+    /// byte-identical bundles, and the exporter's own signature is
+    /// deterministic.
+    pub fn export_bundle(
+        &mut self,
+        destination: &PeerId,
+        records: &[ForeignRecord],
+        checkpoint: u64,
+    ) -> Result<ExportBundle, FederationError> {
+        if records.is_empty() || checkpoint == 0 {
+            return Err(FederationError::InvalidInput);
+        }
+        let (_, scope) = self.authorize_export(destination, records)?;
 
         let mut ordered = records.to_vec();
         ordered.sort_by_key(|record| record.episode_digest);

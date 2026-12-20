@@ -720,7 +720,7 @@
         "references": [
           {
             "path": "crates/abi-wdbx/src/v3/federation/importer.rs",
-            "sha256": "1dbfe7955fe2682ef7636a3926db267f4b320d60c2e3d083d64654eaade74dbf"
+            "sha256": "3e0936e7a9ec10173b8a813a588d6de01e66caacdb25fb5a638b5ed1da1bfd99"
           },
           {
             "path": "crates/abi-wdbx/src/v3/federation/grant.rs",
@@ -780,7 +780,7 @@
           "references": [
             {
               "path": "crates/abi-wdbx/src/v3/federation/importer.rs",
-              "sha256": "1dbfe7955fe2682ef7636a3926db267f4b320d60c2e3d083d64654eaade74dbf"
+              "sha256": "3e0936e7a9ec10173b8a813a588d6de01e66caacdb25fb5a638b5ed1da1bfd99"
             },
             {
               "path": "crates/abi-wdbx/src/v3/federation/grant.rs",
@@ -3529,11 +3529,11 @@
         "references": [
           {
             "path": "crates/abi-wdbx/src/v3/federation/importer.rs",
-            "sha256": "1dbfe7955fe2682ef7636a3926db267f4b320d60c2e3d083d64654eaade74dbf"
+            "sha256": "3e0936e7a9ec10173b8a813a588d6de01e66caacdb25fb5a638b5ed1da1bfd99"
           },
           {
             "path": "crates/abi-wdbx/src/v3/federation/exporter.rs",
-            "sha256": "8381abc810a0c082cb6e1fea96d6385694a819334c5f22b342c730de7dca16ca"
+            "sha256": "2a8eaf9b620ee562bef46eebabd1ac93f9705ed9f95595fc958f9bbb10d75908"
           },
           {
             "path": "crates/abi-wdbx/src/v3/federation/state.rs",
@@ -3596,11 +3596,11 @@
           "references": [
             {
               "path": "crates/abi-wdbx/src/v3/federation/importer.rs",
-              "sha256": "1dbfe7955fe2682ef7636a3926db267f4b320d60c2e3d083d64654eaade74dbf"
+              "sha256": "3e0936e7a9ec10173b8a813a588d6de01e66caacdb25fb5a638b5ed1da1bfd99"
             },
             {
               "path": "crates/abi-wdbx/src/v3/federation/exporter.rs",
-              "sha256": "8381abc810a0c082cb6e1fea96d6385694a819334c5f22b342c730de7dca16ca"
+              "sha256": "2a8eaf9b620ee562bef46eebabd1ac93f9705ed9f95595fc958f9bbb10d75908"
             },
             {
               "path": "crates/abi-wdbx/src/v3/federation/state.rs",
@@ -3623,7 +3623,7 @@
         "references": [
           {
             "path": "crates/abi-wdbx/src/v3/federation/importer.rs",
-            "sha256": "1dbfe7955fe2682ef7636a3926db267f4b320d60c2e3d083d64654eaade74dbf"
+            "sha256": "3e0936e7a9ec10173b8a813a588d6de01e66caacdb25fb5a638b5ed1da1bfd99"
           },
           {
             "path": "crates/abi-wdbx/src/v3/federation/foreign.rs",
@@ -3682,7 +3682,7 @@
           "references": [
             {
               "path": "crates/abi-wdbx/src/v3/federation/importer.rs",
-              "sha256": "1dbfe7955fe2682ef7636a3926db267f4b320d60c2e3d083d64654eaade74dbf"
+              "sha256": "3e0936e7a9ec10173b8a813a588d6de01e66caacdb25fb5a638b5ed1da1bfd99"
             },
             {
               "path": "crates/abi-wdbx/src/v3/federation/foreign.rs",
