@@ -93,6 +93,38 @@ The input fixture SHA-256 was
 The release module SHA-256 was
 `c645034e9236506eb1ac4d43ef4fab3d1c27389816997bfe1c723b77e882ba03`.
 
+## Independently compare the observations
+
+Use the two raw test logs printed by `crew` above. Set `NATIVE_LOG` to
+the focused Rust test log and `WASM_LOG` to the Bun test log. Run from
+`specimen-studio/` and keep the first output directory for comparison.
+
+```sh
+s27_check python3 -B scripts/verify-feedback-spans.py \
+  --native "$NATIVE_LOG" --wasm "$WASM_LOG" --profile "$PROFILE/comparison"
+s27_check python3 -B -m unittest discover -s scripts/tests -p test_verify_feedback_spans.py
+```
+
+The [Python check](../../../../../specimen-studio/scripts/verify-feedback-spans.py)
+reads neither kernel nor the recorded draw table. It derives the two rule
+projections from each seed and the first occurrence of each voter. It
+checks the initial strengths, ordered changes, saved seed, history,
+message, untouched third node and three refused retries. Every layout,
+seed and rule must appear exactly once. Reordering complete rows leaves
+the comparison unchanged.
+
+At `f4e0053`, both the focused logs and the later full Bun run produced
+the same normalized observation digest
+`e218f3e9269283c76357ae116f06168e9fa3f287b0b36fb341a6d4832a48b5df`.
+This digest covers the sorted values. The earlier line digest covers
+the exact bytes and marker. The [control tests](../../../../../specimen-studio/scripts/tests/test_verify_feedback_spans.py)
+use the original draw table separately and reject 800 single-field
+changes plus missing, extra and repeated rows. They also check duplicate
+fields, incomplete logs, exchanged host labels and output preservation.
+The host labels identify the expected test outputs. Keep the original
+build, test and review records to establish where the files came from.
+This comparison grants no change to the qualification register.
+
 ## Local receipts on 2026-12-20
 
 The production source remained at `b076035`. Use the revision containing
