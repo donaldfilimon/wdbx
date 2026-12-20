@@ -235,6 +235,17 @@ impl Store {
         Ok(store)
     }
 
+    /// Opt-in for private profiles. A declined preflight must leave both
+    /// stores unchanged. Existing Studio editors keep their local drafts.
+    pub(crate) fn open_requiring_admission(
+        root: impl Into<std::path::PathBuf>,
+        config: CanonicalConfig,
+    ) -> Result<Self> {
+        let mut store = Self::open_with_canonical(root, config)?;
+        store.require_admission = true;
+        Ok(store)
+    }
+
     /// The canonical ledger, when the studio opened one.
     pub fn canonical(&self) -> Option<&CanonicalAdapter> {
         self.canonical.as_ref()
@@ -280,8 +291,9 @@ impl Store {
     ///
     /// The studio asks first and writes second. The pre-flight decision runs
     /// the substrate's own gate and appends nothing; only an admitted
-    /// operation is committed, and a refusal anywhere leaves the ledger
-    /// byte-identical.
+    /// operation is committed. A refused preflight leaves the ledger
+    /// byte-identical. A later refusal can follow an admitted operation
+    /// and must preserve its journal entry and receipt.
     pub(super) fn publish_canonical(&mut self, next: &mut Snapshot) -> Result<Publication> {
         if self.canonical.is_none() {
             return Ok(Publication::unchanged(self.journal.clone()));
@@ -331,6 +343,17 @@ impl Store {
                 kind: plan.kind(),
                 decision,
             });
+        }
+        if refused && self.require_admission {
+            // This is the only refusal known to precede every publication.
+            // Never discard an earlier receipt from the commit loop below.
+            self.canonical_report = Some(CanonicalReport {
+                operations: reports,
+            });
+            return Err(error(
+                "AdmissionRefused",
+                "Canonical preflight refused the change",
+            ));
         }
         if refused {
             // A refusal leaves the ledger byte-identical and the studio's

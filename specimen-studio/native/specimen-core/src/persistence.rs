@@ -140,6 +140,8 @@ pub struct Store {
     /// The store without an adapter is the studio's default path, and it is
     /// unchanged: the adapter is opt-in.
     canonical: Option<crate::canonical::CanonicalAdapter>,
+    /// Personal profiles require a positive preflight before saving locally.
+    require_admission: bool,
     /// The studio's canonical journal: the map from every episode the studio
     /// recorded to the content it committed to.
     journal: crate::canonical::Journal,
@@ -179,6 +181,7 @@ impl Store {
             read_only,
             _lock: lock,
             canonical: None,
+            require_admission: false,
             journal,
             canonical_report: None,
         };

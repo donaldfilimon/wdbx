@@ -5,6 +5,7 @@ pub use specimen_kernel::language;
 pub mod models;
 pub mod neural;
 pub mod persistence;
+pub mod personal;
 pub mod scheduler;
 pub mod vision;
 pub use specimen_kernel::{Error, Result, digest, error};

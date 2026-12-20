@@ -7336,7 +7336,7 @@
           },
           {
             "path": "specimen-studio/native/specimen-core/src/persistence/canonical.rs",
-            "sha256": "0da5a8135044562111f95e30c709e574ba18ea981c6ebb0db5784588f0f43f55"
+            "sha256": "a4a5a45797fe8307a642fb1874ca9947ac98f5a7bb04093799f20c79f9a415a8"
           },
           {
             "path": "specimen-studio/native/specimen-core/src/canonical/manifest.rs",
@@ -7404,7 +7404,7 @@
             },
             {
               "path": "specimen-studio/native/specimen-core/src/persistence/canonical.rs",
-              "sha256": "0da5a8135044562111f95e30c709e574ba18ea981c6ebb0db5784588f0f43f55"
+              "sha256": "a4a5a45797fe8307a642fb1874ca9947ac98f5a7bb04093799f20c79f9a415a8"
             },
             {
               "path": "specimen-studio/native/specimen-core/src/canonical/manifest.rs",
@@ -7447,7 +7447,7 @@
           },
           {
             "path": "specimen-studio/native/specimen-core/src/persistence.rs",
-            "sha256": "2469dd67e8f68a03771019b3524158a8d9bb78bff7c2a48e54ce58aa1c42879e"
+            "sha256": "05491b40c06075da7ac7c9820b9538eb8b6150e1acb44fde0fe9d853adb63698"
           }
         ]
       },
@@ -7519,7 +7519,7 @@
             },
             {
               "path": "specimen-studio/native/specimen-core/src/persistence.rs",
-              "sha256": "2469dd67e8f68a03771019b3524158a8d9bb78bff7c2a48e54ce58aa1c42879e"
+              "sha256": "05491b40c06075da7ac7c9820b9538eb8b6150e1acb44fde0fe9d853adb63698"
             },
             {
               "path": "specimen-studio/native/specimen-core/tests/conformance.rs",
@@ -7554,7 +7554,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-core/src/persistence.rs",
-            "sha256": "2469dd67e8f68a03771019b3524158a8d9bb78bff7c2a48e54ce58aa1c42879e"
+            "sha256": "05491b40c06075da7ac7c9820b9538eb8b6150e1acb44fde0fe9d853adb63698"
           },
           {
             "path": "specimen-studio/native/specimen-core/src/canonical/rebuild.rs",
@@ -7622,7 +7622,7 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-core/src/persistence.rs",
-              "sha256": "2469dd67e8f68a03771019b3524158a8d9bb78bff7c2a48e54ce58aa1c42879e"
+              "sha256": "05491b40c06075da7ac7c9820b9538eb8b6150e1acb44fde0fe9d853adb63698"
             },
             {
               "path": "specimen-studio/native/specimen-core/src/canonical/rebuild.rs",
@@ -14483,7 +14483,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-core/src/persistence.rs",
-            "sha256": "2469dd67e8f68a03771019b3524158a8d9bb78bff7c2a48e54ce58aa1c42879e"
+            "sha256": "05491b40c06075da7ac7c9820b9538eb8b6150e1acb44fde0fe9d853adb63698"
           }
         ]
       },
@@ -14535,7 +14535,7 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-core/src/persistence.rs",
-              "sha256": "2469dd67e8f68a03771019b3524158a8d9bb78bff7c2a48e54ce58aa1c42879e"
+              "sha256": "05491b40c06075da7ac7c9820b9538eb8b6150e1acb44fde0fe9d853adb63698"
             }
           ]
         }
@@ -24476,7 +24476,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-core/src/persistence.rs",
-            "sha256": "2469dd67e8f68a03771019b3524158a8d9bb78bff7c2a48e54ce58aa1c42879e"
+            "sha256": "05491b40c06075da7ac7c9820b9538eb8b6150e1acb44fde0fe9d853adb63698"
           }
         ]
       },
@@ -24539,7 +24539,7 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-core/src/persistence.rs",
-              "sha256": "2469dd67e8f68a03771019b3524158a8d9bb78bff7c2a48e54ce58aa1c42879e"
+              "sha256": "05491b40c06075da7ac7c9820b9538eb8b6150e1acb44fde0fe9d853adb63698"
             }
           ]
         }
@@ -24558,7 +24558,7 @@
         "references": [
           {
             "path": "specimen-studio/native/specimen-core/src/persistence.rs",
-            "sha256": "2469dd67e8f68a03771019b3524158a8d9bb78bff7c2a48e54ce58aa1c42879e"
+            "sha256": "05491b40c06075da7ac7c9820b9538eb8b6150e1acb44fde0fe9d853adb63698"
           }
         ]
       },
@@ -24621,7 +24621,7 @@
           "references": [
             {
               "path": "specimen-studio/native/specimen-core/src/persistence.rs",
-              "sha256": "2469dd67e8f68a03771019b3524158a8d9bb78bff7c2a48e54ce58aa1c42879e"
+              "sha256": "05491b40c06075da7ac7c9820b9538eb8b6150e1acb44fde0fe9d853adb63698"
             }
           ]
         }
