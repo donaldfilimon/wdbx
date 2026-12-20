@@ -1,6 +1,12 @@
 #[path = "support/portable_archive.rs"]
 mod support;
-use specimen_core::persistence::Store;
+use serde_json::{Value, json};
+use specimen_core::{
+    engine,
+    host::NativeHost,
+    neural::Network,
+    persistence::{Snapshot, Store},
+};
 use std::{fs, process::Command};
 use support::*;
 // The independent Python witness must not inherit another test's live store lock.
@@ -395,6 +401,142 @@ fn stale_import_and_failed_export_preserve_existing_archive() {
     drop(store);
     let reopened = Store::open(root).unwrap();
     assert_eq!(serde_json::to_value(&reopened.snapshot).unwrap(), snapshot);
+}
+
+fn paired_state(store: &mut Store, reply: &str, bias: f32, with_asset: bool) -> Snapshot {
+    let mut specimen: Value =
+        serde_json::from_str(include_str!("../../../conformance/starter.json")).unwrap();
+    let greeting = specimen["nodes"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|node| node["name"] == "Greeting")
+        .unwrap();
+    greeting["entries"][0]["alternatives"][0]["action"] = json!(reply);
+    if with_asset {
+        greeting["provenance"]["asset"] = json!(store.put_asset(ASSET).unwrap());
+    }
+    let mut network = Network::default();
+    network.layers[0].biases[0] = bias;
+    store
+        .replace_with_network(0, specimen, Some(network))
+        .unwrap()
+}
+
+fn assert_reply(state: &Snapshot, expected: &str) {
+    let (_, answer) = engine::cycle(
+        &NativeHost::new().host(),
+        &state.specimen,
+        "hello",
+        &state.network,
+        &std::sync::atomic::AtomicBool::new(false),
+        &|_| {},
+    )
+    .unwrap();
+    assert_eq!(answer["segments"][0]["text"], expected);
+}
+
+#[derive(Clone, Copy)]
+enum Change {
+    Replace,
+    ImportPath,
+    ImportBytes,
+}
+
+fn recovery_failure(change: Change) {
+    let _guard = STORE_TESTS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let temp = tempfile::tempdir().unwrap();
+    let importing = !matches!(change, Change::Replace);
+    let mut source = Store::open(temp.path().join("source")).unwrap();
+    let candidate = paired_state(&mut source, "Incoming greeting", -0.375, importing);
+    assert_reply(&candidate, "Incoming greeting");
+    let path = temp.path().join("incoming.wdbxspecimen");
+    source.export(&path).unwrap();
+    let bytes = fs::read(&path).unwrap();
+    drop(source);
+
+    let root = temp.path().join("workspace");
+    let mut store = Store::open(&root).unwrap();
+    let original = paired_state(&mut store, "Original greeting", 0.375, false);
+    assert_eq!(original.revision, 1);
+    assert_reply(&original, "Original greeting");
+    let apply = |store: &mut Store| match change {
+        Change::Replace => store.replace_with_network(
+            original.revision,
+            candidate.specimen.clone(),
+            Some(candidate.network.clone()),
+        ),
+        Change::ImportPath => store.import(&path, original.revision),
+        Change::ImportBytes => store.import_bytes(bytes.clone(), original.revision),
+    };
+
+    // A regular file makes create_dir_all fail even under privileged test runners.
+    // Keep the obstruction in place across a real writer close and reopen.
+    let recovery = root.join("recovery");
+    assert!(!recovery.exists());
+    fs::write(&recovery, b"occupied").unwrap();
+    let before = files(&root);
+    assert_eq!(apply(&mut store).unwrap_err().code, "Storage");
+    assert_eq!(json!(store.snapshot), json!(original));
+    assert!(files(&root) == before);
+    drop(store);
+    let mut reopened = Store::open(&root).unwrap();
+    assert!(files(&root) == before);
+    assert_eq!(json!(reopened.snapshot), json!(original));
+    assert_reply(&reopened.snapshot, "Original greeting");
+    assert_eq!(fs::read(&recovery).unwrap(), b"occupied");
+
+    fs::rename(&recovery, temp.path().join("saved-sentinel")).unwrap();
+    let accepted = apply(&mut reopened).unwrap();
+    let mut expected = json!(candidate);
+    expected["revision"] = json!(original.revision + 1);
+    assert_eq!(json!(accepted), expected);
+    let copies = files(&recovery);
+    assert_eq!(copies.len(), 1 + usize::from(importing));
+    let previous = copies
+        .iter()
+        .find(|(name, _)| name.ends_with("-previous.json"))
+        .unwrap();
+    assert_eq!(*previous.1, serde_json::to_vec(&original).unwrap());
+    if importing {
+        assert!(
+            copies
+                .iter()
+                .any(|(name, data)| name.ends_with("-import.bin") && data == &bytes)
+        );
+    }
+    let committed = files(&root);
+    assert_eq!(apply(&mut reopened).unwrap_err().code, "StaleRevision");
+    assert!(files(&root) == committed);
+    drop(reopened);
+    let final_store = Store::open(&root).unwrap();
+    assert_eq!(json!(final_store.snapshot), expected);
+    assert_reply(&final_store.snapshot, "Incoming greeting");
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+    assert!(files(&recovery) == copies);
+    if importing {
+        assert_eq!(
+            final_store.asset(&specimen_core::digest(ASSET)).unwrap(),
+            ASSET
+        );
+    }
+}
+
+#[test]
+fn recovery_failure_preserves_paired_replacement_until_explicit_retry() {
+    recovery_failure(Change::Replace);
+}
+
+#[test]
+fn recovery_failure_preserves_path_import_until_explicit_retry() {
+    recovery_failure(Change::ImportPath);
+}
+
+#[test]
+fn recovery_failure_preserves_bytes_import_until_explicit_retry() {
+    recovery_failure(Change::ImportBytes);
 }
 
 #[test]
