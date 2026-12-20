@@ -15,12 +15,34 @@ use std::io::{self, Read};
 use std::path::{Component, Path, PathBuf};
 use std::time::{Duration, Instant};
 
+/// The only owner of a successfully acquired writer lock.
+pub(super) struct WriterLock {
+    file: File,
+    owner_pid: u32,
+}
+
+impl Drop for WriterLock {
+    fn drop(&mut self) {
+        // Closing the file alone can leave the lock held by an unrelated
+        // child between fork and exec. Only the acquiring process may release
+        // it explicitly. If unlock fails, File still closes on drop.
+        if self.owner_pid == std::process::id() {
+            let _ = self.file.unlock();
+        }
+    }
+}
+
 /// Tolerate fork/exec-inherited descriptors without bypassing writer exclusion.
-pub(super) fn acquire_writer_lock(file: &File) -> Result<(), CompleteEpisodeStoreError> {
+pub(super) fn acquire_writer_lock(file: File) -> Result<WriterLock, CompleteEpisodeStoreError> {
     let deadline = Instant::now() + Duration::from_millis(50);
     loop {
         match file.try_lock() {
-            Ok(()) => return Ok(()),
+            Ok(()) => {
+                return Ok(WriterLock {
+                    file,
+                    owner_pid: std::process::id(),
+                });
+            }
             Err(TryLockError::WouldBlock) => {
                 if Instant::now() >= deadline {
                     return Err(CompleteEpisodeStoreError::WriterBusy);
@@ -195,4 +217,35 @@ pub(super) fn read_bounded_file(
         return Err(CompleteEpisodeStoreError::LimitExceeded);
     }
     Ok(raw)
+}
+
+#[cfg(unix)]
+#[test]
+fn an_inherited_descriptor_does_not_extend_the_writer_lifetime() {
+    let path = std::env::temp_dir().join(format!("wdbx-writer-{}", uuid::Uuid::new_v4()));
+    let owner = owner_file(&path).unwrap();
+    let contender = owner_file(&path).unwrap();
+    let observer = owner_file(&path).unwrap();
+    // Keep only the open descriptions, including on a failed assertion.
+    fs::remove_file(path).unwrap();
+    // A duplicate shares the same open file description as an inherited
+    // descriptor. Keep it alive across the entire retry window without sleeps.
+    let inherited = owner.try_clone().unwrap();
+    let owner = acquire_writer_lock(owner).unwrap();
+    // Simulate a forked copy being dropped by a different process. It must
+    // leave the original writer's lock intact.
+    drop(WriterLock {
+        file: inherited.try_clone().unwrap(),
+        owner_pid: std::process::id().wrapping_add(1),
+    });
+    assert!(matches!(
+        contender.try_lock(),
+        Err(TryLockError::WouldBlock)
+    ));
+    drop(owner);
+    let contender = acquire_writer_lock(contender).unwrap();
+    drop(inherited);
+    assert!(matches!(observer.try_lock(), Err(TryLockError::WouldBlock)));
+    drop(contender);
+    observer.try_lock().unwrap();
 }

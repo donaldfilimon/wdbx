@@ -234,8 +234,6 @@ struct LedgerEntry {
 /// directory entries; other platforms retain file-only synchronization and
 /// provide no directory-entry crash-durability guarantee.
 pub(crate) struct CompleteEpisodeStore {
-    /// Held for the store's lifetime: the writer lock.
-    _writer_lock: File,
     /// The append-only ledger file.
     ledger: File,
     /// The path of the ledger file.
@@ -246,6 +244,8 @@ pub(crate) struct CompleteEpisodeStore {
     signer: Option<EpisodeSigner>,
     /// Set when a write failed: the ledger is no longer trusted for appends.
     poisoned: bool,
+    /// Declared last so the ledger file closes before the writer lock drops.
+    _writer_lock: filesystem::WriterLock,
 }
 
 impl std::fmt::Debug for CompleteEpisodeStore {
@@ -315,8 +315,7 @@ impl CompleteEpisodeStore {
         reject_symlink_if_present(&lock_path)?;
         reject_symlink_if_present(&ledger_path)?;
 
-        let writer_lock = owner_file(&lock_path)?;
-        acquire_writer_lock(&writer_lock)?;
+        let writer_lock = acquire_writer_lock(owner_file(&lock_path)?)?;
         let raw = read_bounded_file(&ledger_path, MAX_LEDGER_BYTES)?;
         let (records, valid_bytes) = decode_lines(&raw)?;
         let entries = replay(records, signer.as_ref(), trusted_keys)?;
@@ -337,12 +336,12 @@ impl CompleteEpisodeStore {
         let ledger = owner_file(&ledger_path)?;
         sync_directory(&directory)?;
         Ok(Self {
-            _writer_lock: writer_lock,
             ledger,
             ledger_path,
             entries,
             signer,
             poisoned: false,
+            _writer_lock: writer_lock,
         })
     }
 
