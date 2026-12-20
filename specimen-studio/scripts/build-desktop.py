@@ -37,8 +37,12 @@ def main(native_output=None):
     )
     if any(not (ROOT / 'src-tauri/binaries' / name).is_file()
            for name in ('llama-server', 'sd-cli')):
+        # Tauri exports the Rust host's minimum (12.0). A nested helper
+        # build needs its own deployment target for the Accelerate APIs.
+        helper_env = os.environ.copy()
+        helper_env.pop('MACOSX_DEPLOYMENT_TARGET', None)
         subprocess.run(
-            ['python3', 'scripts/build-runtimes.py'], cwd=ROOT, check=True,
+            ['python3', 'scripts/build-runtimes.py'], cwd=ROOT, check=True, env=helper_env,
         )
     subprocess.run(['bun', 'run', 'desktop:build'], cwd=ROOT, check=True)
     if native_output is not None:

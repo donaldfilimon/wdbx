@@ -181,6 +181,39 @@ class RuntimeProvenanceTests(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertEqual(destination.read_bytes(), b'previous qualified executable')
 
+    def test_mac_target_overrides_cache_and_offline_output_stays_private(self):
+        spec = importlib.util.spec_from_file_location('runtime_builder_mac', HELPER)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        stage = Path(self.temp.name) / 'stage'
+        with patch.object(module, '__file__', str(self.root / 'scripts/build-runtimes.py')), \
+             patch.object(module.platform, 'system', return_value='Darwin'), \
+             patch.object(module.urllib.request, 'urlretrieve', side_effect=AssertionError), \
+             patch.dict(os.environ, self.env, clear=True), contextlib.redirect_stdout(io.StringIO()):
+            os.environ['MACOSX_DEPLOYMENT_TARGET'] = '14.0'
+            module.main(['--only', 'llama', '--offline-stage', str(stage)])
+            state = json.loads((stage / 'llama-build/state.json').read_text())
+            self.assertEqual(state['CMAKE_OSX_DEPLOYMENT_TARGET'], '14.0')
+            self.assertEqual(state['build_args'][-2:], ['--parallel', '1'])
+            self.assertTrue((stage / 'binaries/llama-server').is_file())
+            self.assertFalse((self.root / 'src-tauri/binaries/llama-server').exists())
+            self.assertFalse((self.root / 'work/runtimes/llama-build').exists())
+            with self.assertRaises(FileExistsError):
+                module.main(['--offline-stage', str(stage)])
+            os.environ['MACOSX_DEPLOYMENT_TARGET'] = '12.0'
+            with self.assertRaisesRegex(ValueError, '13.3'):
+                module.main(['--only', 'llama'])
+            os.environ.pop('MACOSX_DEPLOYMENT_TARGET')
+            cache = self.root / 'work/runtimes/llama-build'
+            cache.mkdir()
+            (cache / 'state.json').write_text('{"CMAKE_OSX_DEPLOYMENT_TARGET":"27.3"}')
+            module.main(['--only', 'llama'])
+            state = json.loads((cache / 'state.json').read_text())
+            self.assertEqual(state['CMAKE_OSX_DEPLOYMENT_TARGET'], '14.0')
+            shutil.rmtree(self.root / 'work/runtimes' / ('llama-' + PINS['llama'][:12]))
+            with self.assertRaisesRegex(ValueError, 'cached'):
+                module.main(['--only', 'llama', '--offline-stage', str(stage.parent / 'new')])
+
     def test_windows_preserves_static_msvc_paths_and_parallelism(self):
         spec = importlib.util.spec_from_file_location('runtime_builder_windows', HELPER)
         module = importlib.util.module_from_spec(spec)

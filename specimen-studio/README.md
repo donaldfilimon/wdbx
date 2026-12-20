@@ -49,8 +49,10 @@ bun install --frozen-lockfile
 python3 scripts/build-runtimes.py
 bun run desktop
 bun run test:native
-bun run desktop:package
 ```
+
+For Linux and Windows packages run `bun run desktop:package`. For macOS follow
+the [helper and package minimum instructions](#macos-helper-and-package-minimum).
 
 From `specimen-studio/`, `cargo run --locked` also builds and launches the
 complete desktop app: the WASM kernel, embedded Vite frontend, and Rust host.
@@ -74,7 +76,32 @@ desktop app-data directory for acceptance tests. `bun run test:browser` uses
 disposable browser contexts and includes the mobile and teaching-flow
 regressions; repeat with `STUDIO_THEME=light` for the light theme.
 
-After `desktop:package` on macOS, run `python3 scripts/seal-macos-package.py` to seal the application bundle ad hoc and recreate the DMG. The script stages outside FileProvider-managed folders so injected Finder metadata cannot invalidate the resource seal. Developer ID signing and notarization remain separate release operations requiring the appropriate identity.
+### macOS helper and package minimum
+
+The Rust host can target macOS 12.0. Both pinned CPU helpers use the Accelerate
+ILP64 version of `cblas_sgemm`, introduced in macOS 13.3. Build the complete
+package for the existing helper workflow target of 14.0. This applies to the
+package being built and leaves the base Tauri configuration unchanged.
+
+```sh
+MACOSX_DEPLOYMENT_TARGET=14.0 python3 scripts/build-runtimes.py
+bun run desktop:package --config '{"bundle":{"macOS":{"minimumSystemVersion":"14.0"}}}'
+MACOSX_DEPLOYMENT_TARGET=14.0 python3 scripts/seal-macos-package.py
+python3 scripts/macos_minimum.py "target/release/bundle/macos/WDBX Specimen Studio.app"
+```
+
+The helper builder sets CMake's cached target explicitly. An isolated rebuild
+with already prepared sources can use `--offline-stage <new-directory>`. That
+mode builds one job at a time and places the helpers and licenses in the new
+directory's `binaries/`, leaving the usual output untouched.
+
+The seal stages a private copy before ad hoc signing and DMG creation. An
+explicit `MACOSX_DEPLOYMENT_TARGET` can raise that copy's declared minimum. A
+newer executable, missing architecture or unreadable deployment field stops
+the seal. Rebuild stale helpers before retrying. The standalone check is
+read-only and works on an extracted app. It checks Mach-O metadata for the
+host and both helpers. Running on the oldest target, testing inference,
+Developer ID signing and notarization require separate evidence.
 
 The GLib 0.18 dependency includes the documented upstream `VariantStrIter` safety backport in `native/vendor/README.md`. Linux conformance tests exercise the optimized iterator. React/React DOM/server components are pinned to 19.2.8 and Vite to 8.0.16 for their published security fixes.
 

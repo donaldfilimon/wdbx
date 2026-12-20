@@ -42,10 +42,13 @@ class DesktopBuildTests(unittest.TestCase):
     @patch.object(build.shutil, 'copy2')
     @patch.object(build.subprocess, 'run')
     def test_missing_runtimes_are_built(self, run, _copy):
-        with patch.object(Path, 'is_file', return_value=False):
+        with patch.object(Path, 'is_file', return_value=False), \
+             patch.dict(build.os.environ, MACOSX_DEPLOYMENT_TARGET='12.0'):
             build.main()
+            self.assertEqual(build.os.environ['MACOSX_DEPLOYMENT_TARGET'], '12.0')
         self.assertEqual(run.call_args_list[1].args[0],
                          ['python3', 'scripts/build-runtimes.py'])
+        self.assertNotIn('MACOSX_DEPLOYMENT_TARGET', run.call_args_list[1].kwargs['env'])
 
     @patch.object(build.shutil, 'copytree')
     @patch.object(build.shutil, 'copy2')

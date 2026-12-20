@@ -5,11 +5,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import platform
 import shutil
 import subprocess
 import tempfile
 from pathlib import Path
+
+from macos_minimum import check_app
 
 if platform.system() != "Darwin":
     raise SystemExit("macOS packaging only")
@@ -57,6 +60,9 @@ with tempfile.TemporaryDirectory(prefix="wdbx-package-") as temporary:
     subprocess.run(
         ["ditto", "--noextattr", "--norsrc", str(SOURCE), str(app)], check=True
     )
+    # Only the disposable copy may adopt an explicitly requested higher floor.
+    # A cached helper built for an even newer SDK must stop the seal.
+    minimum = check_app(app, staged_target=os.environ.get("MACOSX_DEPLOYMENT_TARGET"))
     for relative in helpers_relative:
         subprocess.run(
             ["codesign", "--force", "--sign", "-", str(app / relative)],
@@ -69,6 +75,9 @@ with tempfile.TemporaryDirectory(prefix="wdbx-package-") as temporary:
         ["codesign", "--verify", "--deep", "--strict", "--verbose=2", str(app)],
         check=True,
     )
+    if check_app(app) != minimum:
+        raise RuntimeError("macOS deployment metadata changed during signing")
+    print(json.dumps(minimum, sort_keys=True))
     post_seal = {
         "application": sha256(app / binary_relative),
         "helpers": {path.name: sha256(app / path) for path in helpers_relative},

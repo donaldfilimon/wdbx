@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path, PurePosixPath
 import platform
+import re
 import shutil
 import subprocess
 import tarfile
@@ -263,12 +264,27 @@ def verify_executable(executable, revision, env):
 def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument('--only', choices=['llama', 'diffusion'])
+    parser.add_argument('--offline-stage', type=Path,
+                        help='Use prepared local sources and one job in a new directory')
     options = parser.parse_args(argv)
     root = Path(__file__).resolve().parents[1]
     work = root / 'work' / 'runtimes'
     work.mkdir(parents=True, exist_ok=True)
     pins = json.loads((root / 'native/runtime-pins.json').read_text())
     env = build_environment(work)
+    stage = options.offline_stage
+    if stage:
+        stage.mkdir()
+    if platform.system() == 'Darwin':
+        # Match the helper floor used by both macOS packaging workflows.
+        # GGML's Accelerate ILP64 cblas_sgemm is unavailable before 13.3.
+        minimum = env.get('MACOSX_DEPLOYMENT_TARGET') or '14.0'
+        if not re.fullmatch(r'[0-9]+\.[0-9]+(?:\.[0-9]+)?', minimum) or tuple(
+            map(int, minimum.split('.'))
+        ) < (13, 3):
+            raise ValueError('Mac helpers require macOS 13.3 or newer. '
+                             'Build with MACOSX_DEPLOYMENT_TARGET=14.0.')
+        env['MACOSX_DEPLOYMENT_TARGET'] = minimum
 
     def source(key):
         pin = pins[key]
@@ -276,6 +292,8 @@ def main(argv=None):
         if dest.is_symlink() or (dest.exists() and not (dest / 'CMakeLists.txt').is_file()):
             raise ValueError('Preserve and inspect the existing incomplete or linked source tree: ' + str(dest))
         if not (dest / 'CMakeLists.txt').exists():
+            if stage:
+                raise ValueError('Missing cached source for ' + key)
             archive = work / (key + '.tar.gz')
             urllib.request.urlretrieve(
                 'https://codeload.github.com/' + pin['repo'] + '/tar.gz/'
@@ -285,12 +303,12 @@ def main(argv=None):
             extract_source_archive(archive, work, top).rename(dest)
         return dest
 
-    out = root / 'src-tauri/binaries'
+    out = (stage if stage else root / 'src-tauri') / 'binaries'
     out.mkdir(exist_ok=True)
     for key, target in [('llama', 'llama-server'), ('diffusion', 'sd-cli')]:
         if options.only and key != options.only:
             continue
-        build = work / (key + '-build')
+        build = (stage or work) / (key + '-build')
         if key == 'llama':
             cached_source = work / (key + '-' + pins[key]['revision'][:12])
             refuse_embedded_ui(cached_source, build)
@@ -298,6 +316,8 @@ def main(argv=None):
         if key == 'llama':
             refuse_embedded_ui(src, build)
         if key == 'diffusion' and not (src / 'ggml/CMakeLists.txt').exists():
+            if stage:
+                raise ValueError('Missing cached ggml source in diffusion')
             ggml = source('ggml')
             shutil.copytree(
                 ggml, src / 'ggml', dirs_exist_ok=True,
@@ -330,6 +350,11 @@ def main(argv=None):
                 '-DGGML_BUILD_COMMIT:STRING=' + pins['ggml']['revision'],
                 '-DGGML_BUILD_NUMBER:STRING=0',
             ]
+        if stage:
+            args.append('-DFETCHCONTENT_FULLY_DISCONNECTED:BOOL=ON')
+        if platform.system() == 'Darwin':
+            # CMake only initializes its cache from the environment once.
+            args.append('-DCMAKE_OSX_DEPLOYMENT_TARGET:STRING=' + minimum)
         windows = platform.system() == 'Windows'
         if windows:
             # HTTP loopback is authenticated; TLS belongs to model downloads.
@@ -342,7 +367,7 @@ def main(argv=None):
         subprocess.run(args, check=True, env=env)
         subprocess.run([
             'cmake', '--build', str(build), '--config', 'Release',
-            '--target', target, '--parallel', '2' if windows else '4',
+            '--target', target, '--parallel', '1' if stage else ('2' if windows else '4'),
         ], check=True, env=env)
         suffix = '.exe' if windows else ''
         choices = [
