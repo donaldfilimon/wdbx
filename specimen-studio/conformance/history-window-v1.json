@@ -1,0 +1,36 @@
+{
+  "version": 1,
+  "historyLimit": 2,
+  "pinLimit": 1,
+  "refusal": "The pin limit is reached. Unpin a record first.",
+  "prompts": {
+    "a": ["2 + 2", "4"],
+    "b": ["3 + 3", "6"],
+    "c": ["4 + 4", "8"],
+    "d": ["5 + 5", "10"],
+    "e": ["what can you recall", "pin:a"],
+    "f": ["what time is it", "previous:e"],
+    "g": ["what can you recall?", "pin:d"]
+  },
+  "sessions": [
+    [
+      ["run", "a", "a"],
+      ["pin", "a", "a*"],
+      ["run", "b", "a*b"],
+      ["run", "c", "a*bc"],
+      ["run", "d", "a*cd"],
+      ["refuse", "d", "a*cd"]
+    ],
+    [
+      ["reopen", "", "a*cd"],
+      ["run", "e", "a*de"],
+      ["unpin", "a", "de"],
+      ["pin", "d", "d*e"],
+      ["run", "f", "d*ef"]
+    ],
+    [
+      ["reopen", "", "d*ef"],
+      ["run", "g", "d*fg"]
+    ]
+  ]
+}

@@ -9,13 +9,14 @@ import { origin, routeOfflineStudio } from './offline-studio.mjs';
 import { storedWorkspace } from './stored-workspace.mjs';
 
 const {
-  values: { profile, screenshot, interrupt, idle },
+  values: { profile, screenshot, interrupt, idle, history },
 } = parseArgs({
   options: {
     profile: { type: 'string' },
     screenshot: { type: 'string' },
     interrupt: { type: 'boolean' },
     idle: { type: 'boolean' },
+    history: { type: 'boolean' },
   },
 });
 assert(
@@ -88,8 +89,8 @@ async function fresh(page) {
   assert(!state.active.nodes.some((n) => n.name === nodeName));
   return state;
 }
-async function run(page) {
-  await field(page, 'Prompt your specimen').fill(prompt);
+async function run(page, input = prompt) {
+  await field(page, 'Prompt your specimen').fill(input);
   await button(page, 'Run cycle').click();
   await expect
     .poll(() =>
@@ -315,7 +316,11 @@ async function persistence() {
 }
 
 try {
-  if (idle) {
+  if (history) {
+    assert(!idle && !interrupt && !screenshot, 'Run --history separately');
+    const { verifyHistory } = await import('./history-window.mjs');
+    await verifyHistory({ launch, button, field, panel, run, settings });
+  } else if (idle) {
     assert(
       !interrupt && !screenshot,
       'Run --idle separately from the snapshot and interruption cases',
