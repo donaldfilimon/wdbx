@@ -4,6 +4,7 @@ import starter from '../conformance/starter.json';
 import previous from '../conformance/cycle-parity-v1.json';
 import shared from '../conformance/trace-idle-v1.json';
 import fixture from '../conformance/state-transitions-v1.json';
+import clock from '../conformance/atp-clock-v1.json';
 import {
   addEntry,
   addNode,
@@ -35,9 +36,9 @@ function report(id, seen) {
   console.log('state-transitions-v1', id, JSON.stringify(seen));
 }
 
-test('S24 WASM recharges only at the deadline after JSON restores', async () => {
-  const { start, elapsed, input, charge } = fixture.S24;
-  let active = restore({
+function atpStart() {
+  const { start, charge } = fixture.S24;
+  return restore({
     ...blank(),
     nodes: [
       {
@@ -51,6 +52,11 @@ test('S24 WASM recharges only at the deadline after JSON restores', async () => 
     resources: [charge],
     atp: { valence: 0, intensity: 0.5, lastUpdate: start, cooldownUntil: 0 },
   });
+}
+
+test('S24 WASM recharges only at the deadline after JSON restores', async () => {
+  const { start, elapsed, input } = fixture.S24;
+  let active = atpStart();
   let quiet = restore({
     ...active,
     nodes: [{ ...active.nodes[0], jitter: false }],
@@ -96,6 +102,82 @@ test('S24 WASM recharges only at the deadline after JSON restores', async () => 
     now.mockRestore();
   }
   report('S24', seen);
+});
+
+test('S24 WASM never decays the same cooldown interval twice after a clock rollback', async () => {
+  expect(clock.version).toBe(1);
+  const { start, input } = fixture.S24;
+  const now = spyOn(Date, 'now');
+  const observations = [];
+  try {
+    for (const jitter of [true, false]) {
+      let state = atpStart();
+      state.nodes[0].jitter = jitter;
+      let control = restore(state);
+      let latest = start;
+      const samples = [];
+      for (const [delay, stimulus] of clock.steps) {
+        const time = start + delay;
+        now.mockReturnValue(time);
+        const prompt = stimulus ? input : 'quiet';
+        if (time >= latest) {
+          latest = time;
+          control = (await runCycle(control, prompt)).state;
+        }
+        const answer = await runCycle(state, prompt);
+        if (stimulus)
+          expect(answer.cycle.votes[0].evidence.jitter !== 0).toBe(jitter);
+        state = restore(answer.state);
+        expect(state.atp).toEqual(control.atp);
+        const { atp } = state;
+        samples.push([
+          delay,
+          atp.lastUpdate - start,
+          Math.round(atp.intensity * 1e9),
+          Math.round(atp.valence * 1e9),
+          Math.max(0, atp.cooldownUntil - start),
+        ]);
+      }
+      console.log(`atp-clock-v1 jitter=${jitter}`, JSON.stringify(samples));
+      observations.push(samples);
+    }
+  } finally {
+    now.mockRestore();
+  }
+  expect(observations[0]).toEqual(observations[1]);
+});
+
+test('S24 WASM rollback limit keeps wall-clock charges and lets distant saves decay', async () => {
+  const { start, input } = fixture.S24;
+  const now = spyOn(Date, 'now');
+  const samples = [];
+  try {
+    for (const { gap, keep, seconds, blocked } of clock.bounds) {
+      let state = atpStart();
+      const future = start + gap;
+      const deadline = blocked ? future + 30000 : 0;
+      state.atp.lastUpdate = future;
+      state.atp.cooldownUntil = deadline;
+      if (seconds !== undefined) state.settings.atpCooldownSeconds = seconds;
+      state = restore(state);
+      for (const offset of [0, 1000]) {
+        const prompt = offset === 0 ? input : 'quiet';
+        now.mockReturnValue(start + offset);
+        state = restore((await runCycle(state, prompt)).state);
+        expect(state.atp.lastUpdate).toBe(keep ? future : start + offset);
+        expect(state.atp.cooldownUntil).toBe(deadline);
+        const decay = keep ? 1 : Math.exp(-offset / 180000);
+        expect(state.atp.intensity).toBeCloseTo(
+          (blocked ? 0.5 : 0.7) * decay,
+          12,
+        );
+      }
+      samples.push(state.atp.lastUpdate - start);
+    }
+  } finally {
+    now.mockRestore();
+  }
+  console.log('atp-clock-v1 bounds', JSON.stringify(samples));
 });
 
 function outcome(run) {

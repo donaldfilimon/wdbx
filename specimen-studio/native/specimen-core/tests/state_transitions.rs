@@ -66,14 +66,7 @@ impl Env for Clock {
     }
 }
 
-#[test]
-fn s24_real_store_reopens_and_recharges_only_at_the_deadline() {
-    let case = fixture("S24");
-    let start = case["start"].as_i64().unwrap();
-    let mut clock = Clock {
-        ids: FixedEnv::new(),
-        millis: start,
-    };
+fn atp_start(case: &Value) -> Value {
     let mut sensor: Value =
         serde_json::from_str::<Value>(include_str!("../../../conformance/cycle-parity-v1.json"))
             .unwrap()["S28"]["nodes"][0]
@@ -84,8 +77,21 @@ fn s24_real_store_reopens_and_recharges_only_at_the_deadline() {
     sensor["createdAt"] = json!("2026-01-01T00:00:00.000Z");
     let mut active = blank();
     active["nodes"] = json!([sensor]);
-    active["atp"] = json!({"valence":0,"intensity":0.5,"lastUpdate":start,"cooldownUntil":0});
+    active["atp"] =
+        json!({"valence":0,"intensity":0.5,"lastUpdate":case["start"],"cooldownUntil":0});
     active["resources"] = json!([case["charge"]]);
+    active
+}
+
+#[test]
+fn s24_real_store_reopens_and_recharges_only_at_the_deadline() {
+    let case = fixture("S24");
+    let start = case["start"].as_i64().unwrap();
+    let mut clock = Clock {
+        ids: FixedEnv::new(),
+        millis: start,
+    };
+    let mut active = atp_start(&case);
     let mut quiet = active.clone();
     quiet["nodes"][0]["jitter"] = json!(false);
     let active_dir = tempdir().unwrap();
@@ -148,6 +154,126 @@ fn s24_real_store_reopens_and_recharges_only_at_the_deadline() {
         ]));
     }
     report("S24", json!(seen));
+}
+
+#[test]
+fn s24_cold_clock_rollback_does_not_decay_the_same_interval_twice() {
+    let timeline: Value =
+        serde_json::from_str(include_str!("../../../conformance/atp-clock-v1.json")).unwrap();
+    assert_eq!(timeline["version"], 1);
+    let case = fixture("S24");
+    let start = case["start"].as_i64().unwrap();
+    let native = NativeHost::new();
+    let network = Network::default();
+    let mut clock = Clock {
+        ids: FixedEnv::new(),
+        millis: start,
+    };
+    let mut observed = Vec::new();
+    for jitter in [true, false] {
+        let dir = tempdir().unwrap();
+        let mut state = atp_start(&case);
+        state["nodes"][0]["jitter"] = json!(jitter);
+        let mut control = state.clone();
+        let mut latest = start;
+        let mut samples = Vec::new();
+        for step in timeline["steps"].as_array().unwrap() {
+            let offset = step[0].as_i64().unwrap();
+            let stimulus = step[1].as_bool().unwrap();
+            clock.millis = start + offset;
+            let input = if stimulus {
+                case["input"].as_str().unwrap()
+            } else {
+                "quiet"
+            };
+            let host = Host {
+                env: &clock,
+                ..native.host()
+            };
+            let run =
+                |s: &Value| engine::cycle(&host, s, input, &network, &READY, &|_| {}).unwrap();
+            // The monotonic control never sees backwards host samples.
+            if clock.millis >= latest {
+                latest = clock.millis;
+                control = run(&control).0;
+            }
+            let (next, cycle) = run(&state);
+            if stimulus {
+                assert_eq!(
+                    cycle["votes"][0]["evidence"]["jitter"].as_f64().unwrap() != 0.,
+                    jitter
+                );
+            }
+            state = reopen(dir.path(), next);
+            let atp = &state["atp"];
+            assert_eq!(
+                atp, &control["atp"],
+                "clock offset {offset}, jitter {jitter}"
+            );
+            samples.push(json!([
+                offset,
+                atp["lastUpdate"].as_i64().unwrap() - start,
+                (atp["intensity"].as_f64().unwrap() * 1e9).round() as i64,
+                (atp["valence"].as_f64().unwrap() * 1e9).round() as i64,
+                (atp["cooldownUntil"].as_f64().unwrap() as i64 - start).max(0)
+            ]));
+        }
+        println!("atp-clock-v1 jitter={jitter} {}", json!(samples));
+        observed.push(samples);
+    }
+    assert_eq!(observed[0], observed[1]);
+}
+
+#[test]
+fn s24_rollback_bound_preserves_wall_charging_and_recovers_distant_saves() {
+    let timeline: Value =
+        serde_json::from_str(include_str!("../../../conformance/atp-clock-v1.json")).unwrap();
+    let case = fixture("S24");
+    let start = case["start"].as_i64().unwrap();
+    let native = NativeHost::new();
+    let network = Network::default();
+    let mut clock = Clock {
+        ids: FixedEnv::new(),
+        millis: start,
+    };
+    let mut samples = Vec::new();
+    for bound in engine::rows(&timeline, "bounds") {
+        let dir = tempdir().unwrap();
+        let mut state = atp_start(&case);
+        let future = start + bound["gap"].as_i64().unwrap();
+        let blocked = bound["blocked"] == true;
+        let deadline = if blocked { future + 30_000 } else { 0 };
+        let keep = bound["keep"] == true;
+        state["atp"]["lastUpdate"] = json!(future);
+        state["atp"]["cooldownUntil"] = json!(deadline);
+        if let Some(seconds) = bound.get("seconds") {
+            state["settings"]["atpCooldownSeconds"] = seconds.clone();
+        }
+        state = reopen(dir.path(), state);
+        let intensity = if blocked { 0.5 } else { 0.7 };
+        for (offset, prompt) in [(0, engine::text(&case, "input")), (1000, "quiet")] {
+            clock.millis = start + offset;
+            let host = Host {
+                env: &clock,
+                ..native.host()
+            };
+            let (next, _) =
+                engine::cycle(&host, &state, prompt, &network, &READY, &|_| {}).unwrap();
+            state = reopen(dir.path(), next);
+            let atp = &state["atp"];
+            let stamp = if keep { future } else { clock.millis };
+            assert_eq!(atp["lastUpdate"], stamp);
+            assert_eq!(atp["cooldownUntil"].as_f64(), Some(deadline as f64));
+            let decay = if keep {
+                1.
+            } else {
+                (-(offset as f64) / 180_000.).exp()
+            };
+            assert!((atp["intensity"].as_f64().unwrap() - intensity * decay).abs() < 1e-12);
+        }
+        samples.push(state["atp"]["lastUpdate"].as_i64().unwrap() - start);
+    }
+    println!("atp-clock-v1 bounds {}", json!(samples));
 }
 
 fn pair(mode: &str) -> Value {

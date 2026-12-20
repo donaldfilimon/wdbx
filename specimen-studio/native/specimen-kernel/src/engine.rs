@@ -897,8 +897,17 @@ pub fn cycle_with_visual(
         segments.push(json!({"id":host.env.uid(),"text":if status=="inhibited"{"That action is inhibited."}else{"No stored pattern qualified. Teach this input a response."},"contributors":[],"sourceVotes":[],"transformations":["empty-match fallback"],"color":"green"}));
     }
     let time = host.env.now_millis();
-    let elapsed =
-        ((time as f64 - number(&state["atp"], "lastUpdate", time as f64)) / 1000.).max(0.);
+    let cooldown_ms = number(&settings, "atpCooldownSeconds", 30.).clamp(1., 3600.) * 1000.;
+    let delta_ms = time as f64 - number(&state["atp"], "lastUpdate", time as f64);
+    // Preserve already counted decay across a clock correction, bounded by
+    // one configured cooldown interval so a distant future save can recover.
+    // Charging and release deadlines still follow the observed wall clock.
+    let last_update = if (-cooldown_ms..0.).contains(&delta_ms) {
+        state["atp"]["lastUpdate"].clone()
+    } else {
+        json!(time)
+    };
+    let elapsed = (delta_ms / 1000.).max(0.);
     let mut valence = number(&state["atp"], "valence", 0.) * libm::exp(-elapsed / 180.);
     let mut intensity = number(&state["atp"], "intensity", 0.) * libm::exp(-elapsed / 180.);
     let mut cooldown = number(&state["atp"], "cooldownUntil", 0.);
@@ -916,11 +925,12 @@ pub fn cycle_with_visual(
     );
     if intensity > 0.85 {
         intensity *= 0.5;
-        cooldown =
-            time as f64 + number(&settings, "atpCooldownSeconds", 30.).clamp(1., 3600.) * 1000.;
+        cooldown = time as f64 + cooldown_ms;
     }
-    state["atp"] =
-        json!({"valence":valence,"intensity":intensity,"lastUpdate":time,"cooldownUntil":cooldown});
+    state["atp"] = json!({
+        "valence": valence, "intensity": intensity,
+        "lastUpdate": last_update, "cooldownUntil": cooldown,
+    });
     // Bounded co-activation correlation creates optional attachment edges after repeated evidence.
     if !state["correlations"].is_object() {
         state["correlations"] = json!({});
