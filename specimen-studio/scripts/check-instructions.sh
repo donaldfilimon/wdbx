@@ -6,8 +6,7 @@ set -eu
 cd "$(dirname "$0")/.."
 expected='# CLAUDE.md
 
-See AGENTS.md — canonical for both the browser and native editions. Machine-wide layout
-and toolchain traps live in `~/CLAUDE.md`.'
+See AGENTS.md — canonical for both the browser and native editions.'
 if [ "$(cat CLAUDE.md)" != "$expected" ]; then
   echo 'check-instructions: CLAUDE.md is not the AGENTS.md pointer; move its rules into AGENTS.md.' >&2
   diff -u /dev/stdin CLAUDE.md <<PTR >&2 || true

@@ -53,7 +53,7 @@ verbatim on the self-hosted macOS arm64 runner labelled `wdbx` for trusted
 events; fork PRs get no job (`docs/SelfHostedRunner.md`). Its steps:
 
 ```sh
-bash tools/check_instructions.sh # CLAUDE.md == pointer + this file's git block
+bash tools/check_instructions.sh # CLAUDE.md is exactly the pointer to AGENTS.md
 bash tools/check_rust_sizes.sh   # every tracked/untracked .rs <= 1000 lines
 cargo fmt --all --check
 cargo clippy --workspace --all-targets
@@ -1076,14 +1076,3 @@ Paths beginning `src/` above are relative to `crates/abi-wdbx/`.
   result from them: requirement `P04.03` stays `proposed`, and the inventory's
   `evidence` arrays stay empty. Promotion needs a separately reviewed
   schema/version migration and an evidence verifier, and neither exists yet.
-
-<!-- machine-git-policy -->
-## Git workflow (machine policy, 2026-08-27)
-
-Work on the default branch in this canonical checkout. Do not create
-branches or worktrees by default; they are for tasks that genuinely need
-isolation, or when Donald asks. Any worktree or topic branch created here
-must be merged back into this checkout's default branch, the worktree
-removed, and the branch deleted, before pushing and before the task is
-called done. Full policy: `~/.claude/CLAUDE.md` (*Git discipline*).
-<!-- /machine-git-policy -->

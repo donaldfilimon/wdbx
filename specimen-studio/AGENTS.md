@@ -1,22 +1,17 @@
 # Repository Guidelines
 
-## Checkout and Contribution Scope
+This guide covers `specimen-studio/`, a separate Cargo workspace with its own
+lockfiles and checks (the wdbx root `Cargo.toml` excludes it and `tools/check.sh`
+does not build or test it). Run every command from `specimen-studio/`.
 
-This guide applies to this checkout’s `specimen-studio/` workspace. Follow its
-own lockfiles and gates; do not substitute results from the substrate workspace
-or another worktree. Preserve the browser/native parity corpus and report each
-platform’s actual acceptance separately. Put temporary output in ignored
-`.work/` and keep concurrent build outputs, service ports, and stores isolated.
+Check with both `bun run check` and `bun run test:native`, and report both.
+Focused: `bun test tests/kernel.test.js`, or
+`sh scripts/pinned-cargo.sh test --locked -p specimen-kernel <filter>`.
+Active plan: none.
 
-## Maintained Project Instructions
-
-Canonical project guidance for both browser and native editions.
-
-This project lives in `specimen-studio/` inside the `donaldfilimon/wdbx` repository
-(folded in with full history on 2026-09-28 from the standalone
-`donaldfilimon/wdbx-specimen-studio`, now retired). Run every command below from
-`specimen-studio/`. It stays its own Cargo workspace: the wdbx root `Cargo.toml`
-excludes it, and wdbx's `tools/check.sh` does not build or test it.
+Put temporary output in ignored `.work/`, keep concurrent build outputs, service
+ports and stores isolated, preserve the browser/native parity corpus and report
+each platform's acceptance separately.
 
 ## Project Structure & Module Organization
 
@@ -26,14 +21,14 @@ excludes it, and wdbx's `tools/check.sh` does not build or test it.
 - `lib/specimen/kernel.ts` is the engine for both editions: the Rust kernel as WASM (`kernel-core.ts` speaks its JSON command ABI; `kernel-worker.ts` runs cycles and reviews off the main thread; `kernel-url.ts` holds the Vite asset URLs). There is no TypeScript engine any more; behavior changes go in `native/specimen-kernel` (`engine.rs`, `mutate.rs`). `lib/specimen/` also holds `contracts.ts` (structural import checks), persistence and the native bridge; `lib/webmcp.ts` exposes optional browser tools. `bun run build:wasm` must run before `bun test`, `bun run build` and the desktop build (the Tauri hooks run it).
 - `native/specimen-kernel/` holds the pure specimen rules (`engine`, `language`, the CPU path of `neural`, `search`). It performs no I/O and builds for `wasm32-unknown-unknown`: wall clock, IDs, monotonic time (`host::Env`), the raft scan (`search::Search`) and GPU layers (`neural::Accelerator`) arrive through `host::Host`. `FixedHost` is the deterministic host for tests. Never add `chrono`, `uuid`, `std::thread`, `std::time::Instant` or `wgpu` to it. It enables `serde_json/preserve_order` itself because the native build gets it from `abi-wdbx`; without it the browser build would serialize JSON objects in a different key order than desktop.
 - `native/specimen-core/` is the native host: WDBX persistence, models, vision, the threaded raft scheduler, `WgpuAccelerator`, `host::NativeHost`, and the conformance tests. It re-exports the kernel modules, so `specimen_core::engine` and friends still resolve. `src-tauri/` contains desktop integration and icons; `desktop/` provides its frontend entry point.
+- `native/specimen-tui/` is the terminal interface to the same store as the desktop app (`cargo run --locked -p specimen-tui`).
 - `native/specimen-wasm/` is the P0 feasibility probe: one raw-ABI export running a full cycle on `FixedHost`. `conformance/` holds the shared corpus (`starter.json`) and `p0-probe.sha256`, the golden digest that the native test and `tests/wasm-probe.test.js` must both reproduce; `p0-probe-imagine.sha256` and `p0-probe-pow.sha256` cover the transcendental paths. Kernel math that is not correctly rounded by IEEE 754 (`sin`, `cos`, `exp`, `pow`, `ln`, ...) must call the `libm` crate, never the `f64`/`f32` methods, or native and WASM diverge in the last bit. Regenerate goldens only from native with `UPDATE_GOLDEN=1 cargo test -p specimen-wasm`, never from WASM. The program design is `docs/superpowers/specs/2026-09-28-specimen-studio-desktop-design.md`.
 - `tests/` contains browser unit and interface tests. `public/` holds static assets and specification Markdown; `scripts/` manages specification generation, runtimes, and packaging.
 
 ## Build, Test, and Development Commands
 
 Use Bun, Node.js 22.13+, and stable Rust `1.99.1` from `rust-toolchain.toml`.
-Bun is the runtime wherever it has been proven (2026-09-29 spike, recorded in
-`VALIDATION.md`): `bun run build` (vinext), `desktop:dev`/`desktop:build` (Vite),
+Bun is the runtime wherever it has been proven (recorded in `VALIDATION.md`): `bun run build` (vinext), `desktop:dev`/`desktop:build` (Vite),
 `desktop:package` (Tauri CLI) and `test:browser` (Playwright) run with `bun --bun`
 or `bun`. Two steps stay on Node because they fail under Bun: `bun dev` (vinext's
 dev server with the Cloudflare plugin cannot load its virtual browser entry) and
@@ -50,23 +45,18 @@ CI uses Bun 1.4.0; dependency resolutions live in `bun.lock` and `Cargo.lock`.
 - `bun run desktop`: launch Tauri; first build inference binaries with `python3 scripts/build-runtimes.py`.
 - `cargo run --locked`: build and launch the embedded desktop app without a dev server; automatically builds WASM, Vite assets and missing inference executables. Nested WASM compilation uses `target/desktop-wasm` to avoid the outer Cargo lock. `bun run desktop` disables the default `custom-protocol` feature for live reload.
 - `bun run desktop:package`: package the desktop application.
-- `bun run test:native`: `cargo test --locked` over `specimen-kernel`, `specimen-core` and `specimen-wasm`; `bun run check:native` runs workspace Clippy with warnings denied.
+- `bun run test:native`: `cargo test --locked` through `scripts/pinned-cargo.sh` over `specimen-kernel`, `specimen-core`, `specimen-wasm` and `specimen-tui`; `bun run check:native` runs the GTK vendor check, then workspace Clippy with warnings denied.
 - `bun run build:wasm`: release-build the kernel probe for `wasm32-unknown-unknown` (target installed by `rustup`); `bun test` needs it for `tests/wasm-probe.test.js`, so `bun run check` runs it first.
-- Single tests: `bun test tests/kernel.test.js` runs one file, `bun test -t '<name pattern>'` filters by name; `cargo test -p specimen-core --locked --test conformance -- <test_name>` runs one Rust conformance test (`native/specimen-core/tests/conformance.rs`); `cargo test -p specimen-kernel <filter>` runs kernel unit tests.
+- Single tests: `bun test tests/kernel.test.js` runs one file, `bun test -t '<name pattern>'` filters by name; `sh scripts/pinned-cargo.sh test -p specimen-core --locked --test conformance -- <test_name>` runs one Rust conformance test (`native/specimen-core/tests/conformance.rs`).
 
-`bun run check` is the browser gate: `scripts/check-instructions.sh` (CLAUDE.md must
+`bun run check` is the browser check: `scripts/check-instructions.sh` (CLAUDE.md must
 stay a pointer to this file), `bunx tsc --noEmit`, `bun run lint:studio`,
-`bun run build:wasm`, `bun test`, then `bun run build`. `bun run check:all` chains it with
-`bun run check:native` (workspace Clippy). Neither runs the native tests: native CI
-uses `bun run test:native`, and none of these
-cover desktop UI qualification.
+`bun run build:wasm`, `bun test`, then `bun run build`. It does not run the native
+tests. `bun run check:all` chains it with `bun run check:native`, which runs no native
+tests either. No check covers desktop UI qualification.
 
-This project has two halves and therefore two gates. Running only one half and
-calling it green is the standing mistake here: report both `bun run check` and
-`bun run test:native`.
-
-It has been found running (`bun dev` + `vite` + `workerd`). Check for live processes
-before touching `node_modules`, `.wrangler`, or `.next`.
+A dev server (`bun dev`, `vite`, `workerd`) may already be running. Check for live
+processes before touching `node_modules`, `.wrangler` or `.next`.
 
 ## Runtime boundaries
 
@@ -136,25 +126,14 @@ instrumentation. Keep the test bridge out of production. Configured jobs are not
 passing receipts. The Apple silicon jobs (browser, `desktop (macos-14)`,
 `package (macos-14)`, accelerator, OCR, consolidation) run on the wdbx repository's
 self-hosted macOS arm64 runner (label `wdbx`); see `docs/SelfHostedRunner.md` for
-host setup, the trust gate, and the GitHub-hosted jobs removed on 2026-09-28. The
-text-model and image-model inference jobs also run on that runner now, and the
-Windows workflows are gone, so the collector's desktop matrix is `macos-14` only
-and it no longer knows the `windows-signing` kind.
-
-## Repository and history
-
-The code is versioned by the wdbx repository; `git remote -v` there is the check.
-The retired standalone repository had two remotes: `github`
-(`donaldfilimon/wdbx-specimen-studio`, archived on GitHub after the fold) and a dead `origin` on
-`git.chatgpt-team.site`, the generated Codex-app host, which was never reachable from
-this machine. Its `refs/codex/turn-diffs/*` refs were deliberately not imported into
-wdbx; they survive only in
-`~/at-risk-bundles/2026-09-28-consolidation/wdbx-specimen-studio.bundle`
-(`git bundle list-heads` lists them first, so grep `refs/heads/`).
+host setup and the trust gate. The text-model and image-model inference jobs run
+there too. There are no Windows workflows; the collector's desktop matrix is
+`macos-14` only.
 
 ## Commit & Pull Request Guidelines
 
-History uses short imperative subjects, such as `Fix managed preview compatibility`. Keep commits focused. PRs should explain behavior and rationale, link relevant issues, report actual checks and platform limitations, and include screenshots for visual changes. Preserve unrelated working-tree edits.
+Use short imperative subjects. PRs report actual checks and platform limitations
+and include screenshots for visual changes.
 
 ## Architecture & Specification
 
@@ -162,4 +141,4 @@ Read `RUNTIME-PROFILE.md` and `NATIVE-RUNTIME-PROFILE.md` before changing runtim
 
 Never run a formatter (oxfmt, prettier) over `native/`: it rewrites the vendored `native/vendor/glib-0.18.5` crate and the Cargo manifests. Format Rust with `cargo fmt` per crate and name TS paths explicitly.
 
-Element typography (`h1`-`h3`, `p`) sits in `@layer base` in `app/studio.css`, so component utilities win; unlayered legacy class rules still beat both. Never prune CSS with a script that splices overlapping spans: a scratch pruner used in B1 (not in this repository) did, and silently broke `.search-field`, `.subsystem-tag`, `.empty-state`, `.toast`, `.studio-dialog` and `.table-panel th` until B4.
+Element typography (`h1`-`h3`, `p`) sits in `@layer base` in `app/studio.css`, so component utilities win; unlayered legacy class rules still beat both. Never prune CSS with a script that splices overlapping spans: it has silently broken rules here before.

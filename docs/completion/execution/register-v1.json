@@ -278,7 +278,7 @@
           "references": [
             {
               "path": "AGENTS.md",
-              "sha256": "cb4142a3f7c6c652883b51ddbe0e823cd0e3b65a05055637db2fcc007ca835ec"
+              "sha256": "6590c557dd12c76c526b1e8a8b559497bd64aee949f0b19e2c1c821bc8a09678"
             },
             {
               "path": "docs/completion/baseline.json",
@@ -343,7 +343,7 @@
           "references": [
             {
               "path": "AGENTS.md",
-              "sha256": "cb4142a3f7c6c652883b51ddbe0e823cd0e3b65a05055637db2fcc007ca835ec"
+              "sha256": "6590c557dd12c76c526b1e8a8b559497bd64aee949f0b19e2c1c821bc8a09678"
             },
             {
               "path": "docs/completion/baseline.json",
@@ -1051,7 +1051,7 @@
           "references": [
             {
               "path": "specimen-studio/AGENTS.md",
-              "sha256": "5824a001c6131e029872d9bc0bb16a5619644e7095e3afeee4ddeb377dc2186e"
+              "sha256": "6a5b677c93f6ae910e45881ef9d62b9738a9e201f78f0e5906234f124bd0c0aa"
             },
             {
               "path": "specimen-studio/scripts/qualification-summary.py",
@@ -1120,7 +1120,7 @@
           "references": [
             {
               "path": "specimen-studio/AGENTS.md",
-              "sha256": "5824a001c6131e029872d9bc0bb16a5619644e7095e3afeee4ddeb377dc2186e"
+              "sha256": "6a5b677c93f6ae910e45881ef9d62b9738a9e201f78f0e5906234f124bd0c0aa"
             },
             {
               "path": "specimen-studio/scripts/qualification-summary.py",
@@ -3201,7 +3201,7 @@
           "references": [
             {
               "path": "AGENTS.md",
-              "sha256": "cb4142a3f7c6c652883b51ddbe0e823cd0e3b65a05055637db2fcc007ca835ec"
+              "sha256": "6590c557dd12c76c526b1e8a8b559497bd64aee949f0b19e2c1c821bc8a09678"
             },
             {
               "path": "specimen-studio/native/specimen-core/src/canonical/mod.rs",
@@ -3274,7 +3274,7 @@
           "references": [
             {
               "path": "AGENTS.md",
-              "sha256": "cb4142a3f7c6c652883b51ddbe0e823cd0e3b65a05055637db2fcc007ca835ec"
+              "sha256": "6590c557dd12c76c526b1e8a8b559497bd64aee949f0b19e2c1c821bc8a09678"
             },
             {
               "path": "specimen-studio/native/specimen-core/src/canonical/mod.rs",
@@ -3347,7 +3347,7 @@
           "references": [
             {
               "path": "AGENTS.md",
-              "sha256": "cb4142a3f7c6c652883b51ddbe0e823cd0e3b65a05055637db2fcc007ca835ec"
+              "sha256": "6590c557dd12c76c526b1e8a8b559497bd64aee949f0b19e2c1c821bc8a09678"
             },
             {
               "path": "specimen-studio/native/specimen-core/src/canonical/mod.rs",
@@ -3420,7 +3420,7 @@
           "references": [
             {
               "path": "AGENTS.md",
-              "sha256": "cb4142a3f7c6c652883b51ddbe0e823cd0e3b65a05055637db2fcc007ca835ec"
+              "sha256": "6590c557dd12c76c526b1e8a8b559497bd64aee949f0b19e2c1c821bc8a09678"
             },
             {
               "path": "specimen-studio/native/specimen-core/src/canonical/mod.rs",
@@ -7703,7 +7703,7 @@
           "references": [
             {
               "path": "specimen-studio/AGENTS.md",
-              "sha256": "5824a001c6131e029872d9bc0bb16a5619644e7095e3afeee4ddeb377dc2186e"
+              "sha256": "6a5b677c93f6ae910e45881ef9d62b9738a9e201f78f0e5906234f124bd0c0aa"
             },
             {
               "path": "specimen-studio/scripts/qualification-summary.py",
@@ -7772,7 +7772,7 @@
           "references": [
             {
               "path": "specimen-studio/AGENTS.md",
-              "sha256": "5824a001c6131e029872d9bc0bb16a5619644e7095e3afeee4ddeb377dc2186e"
+              "sha256": "6a5b677c93f6ae910e45881ef9d62b9738a9e201f78f0e5906234f124bd0c0aa"
             },
             {
               "path": "specimen-studio/scripts/qualification-summary.py",
@@ -7841,7 +7841,7 @@
           "references": [
             {
               "path": "specimen-studio/AGENTS.md",
-              "sha256": "5824a001c6131e029872d9bc0bb16a5619644e7095e3afeee4ddeb377dc2186e"
+              "sha256": "6a5b677c93f6ae910e45881ef9d62b9738a9e201f78f0e5906234f124bd0c0aa"
             },
             {
               "path": "specimen-studio/scripts/qualification-summary.py",
@@ -7910,7 +7910,7 @@
           "references": [
             {
               "path": "specimen-studio/AGENTS.md",
-              "sha256": "5824a001c6131e029872d9bc0bb16a5619644e7095e3afeee4ddeb377dc2186e"
+              "sha256": "6a5b677c93f6ae910e45881ef9d62b9738a9e201f78f0e5906234f124bd0c0aa"
             },
             {
               "path": "specimen-studio/scripts/qualification-summary.py",
@@ -7979,7 +7979,7 @@
           "references": [
             {
               "path": "specimen-studio/AGENTS.md",
-              "sha256": "5824a001c6131e029872d9bc0bb16a5619644e7095e3afeee4ddeb377dc2186e"
+              "sha256": "6a5b677c93f6ae910e45881ef9d62b9738a9e201f78f0e5906234f124bd0c0aa"
             },
             {
               "path": "docs/completion/studio-acceptance-v1.json",
@@ -8048,7 +8048,7 @@
           "references": [
             {
               "path": "specimen-studio/AGENTS.md",
-              "sha256": "5824a001c6131e029872d9bc0bb16a5619644e7095e3afeee4ddeb377dc2186e"
+              "sha256": "6a5b677c93f6ae910e45881ef9d62b9738a9e201f78f0e5906234f124bd0c0aa"
             },
             {
               "path": "docs/completion/studio-acceptance-v1.json",
@@ -8196,7 +8196,7 @@
           "references": [
             {
               "path": "specimen-studio/AGENTS.md",
-              "sha256": "5824a001c6131e029872d9bc0bb16a5619644e7095e3afeee4ddeb377dc2186e"
+              "sha256": "6a5b677c93f6ae910e45881ef9d62b9738a9e201f78f0e5906234f124bd0c0aa"
             },
             {
               "path": "docs/completion/studio-acceptance-v1.json",
@@ -25073,7 +25073,7 @@
           "references": [
             {
               "path": "specimen-studio/AGENTS.md",
-              "sha256": "5824a001c6131e029872d9bc0bb16a5619644e7095e3afeee4ddeb377dc2186e"
+              "sha256": "6a5b677c93f6ae910e45881ef9d62b9738a9e201f78f0e5906234f124bd0c0aa"
             },
             {
               "path": "docs/completion/studio-acceptance-v1.json",
@@ -27672,7 +27672,7 @@
           "references": [
             {
               "path": "specimen-studio/AGENTS.md",
-              "sha256": "5824a001c6131e029872d9bc0bb16a5619644e7095e3afeee4ddeb377dc2186e"
+              "sha256": "6a5b677c93f6ae910e45881ef9d62b9738a9e201f78f0e5906234f124bd0c0aa"
             },
             {
               "path": "specimen-studio/scripts/qualification-summary.py",
@@ -27741,7 +27741,7 @@
           "references": [
             {
               "path": "specimen-studio/AGENTS.md",
-              "sha256": "5824a001c6131e029872d9bc0bb16a5619644e7095e3afeee4ddeb377dc2186e"
+              "sha256": "6a5b677c93f6ae910e45881ef9d62b9738a9e201f78f0e5906234f124bd0c0aa"
             },
             {
               "path": "specimen-studio/scripts/qualification-summary.py",
@@ -27810,7 +27810,7 @@
           "references": [
             {
               "path": "specimen-studio/AGENTS.md",
-              "sha256": "5824a001c6131e029872d9bc0bb16a5619644e7095e3afeee4ddeb377dc2186e"
+              "sha256": "6a5b677c93f6ae910e45881ef9d62b9738a9e201f78f0e5906234f124bd0c0aa"
             },
             {
               "path": "specimen-studio/scripts/qualification-summary.py",
@@ -27879,7 +27879,7 @@
           "references": [
             {
               "path": "specimen-studio/AGENTS.md",
-              "sha256": "5824a001c6131e029872d9bc0bb16a5619644e7095e3afeee4ddeb377dc2186e"
+              "sha256": "6a5b677c93f6ae910e45881ef9d62b9738a9e201f78f0e5906234f124bd0c0aa"
             },
             {
               "path": "specimen-studio/scripts/qualification-summary.py",
@@ -27948,7 +27948,7 @@
           "references": [
             {
               "path": "specimen-studio/AGENTS.md",
-              "sha256": "5824a001c6131e029872d9bc0bb16a5619644e7095e3afeee4ddeb377dc2186e"
+              "sha256": "6a5b677c93f6ae910e45881ef9d62b9738a9e201f78f0e5906234f124bd0c0aa"
             },
             {
               "path": "specimen-studio/scripts/qualification-summary.py",
@@ -28017,7 +28017,7 @@
           "references": [
             {
               "path": "specimen-studio/AGENTS.md",
-              "sha256": "5824a001c6131e029872d9bc0bb16a5619644e7095e3afeee4ddeb377dc2186e"
+              "sha256": "6a5b677c93f6ae910e45881ef9d62b9738a9e201f78f0e5906234f124bd0c0aa"
             },
             {
               "path": "specimen-studio/scripts/qualification-summary.py",
