@@ -3,3 +3,65 @@
 .DS_Store
 __pycache__/
 *.pyc
+
+# ── Repository hygiene (updated 2026-12-23) ──
+# OS and editor clutter
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+# Local scratch, agent sessions and disposable evidence
+.work/
+**/.work/
+.cache/
+*.tmp
+*.profraw
+*.profdata
+# Rust build output (locked manifests stay tracked)
+**/target/
+!Cargo.lock
+*.rs.bk
+# Node / Bun / Next build output
+node_modules/
+**/node_modules/
+.next/
+.next-server/
+.next-*/
+out/
+dist/
+.turbo/
+coverage/
+test-results/
+playwright-report/
+*.tsbuildinfo
+!bun.lock
+!package-lock.json
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.pytype/
+# Environment files and local secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.p8
+*.secret
+
+/*.log
+coverage/
+*.profraw
+*.profdata
